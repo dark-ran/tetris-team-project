@@ -2,6 +2,8 @@ package tetris.app;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,6 +15,7 @@ import java.nio.file.Path;
 import java.util.stream.Stream;
 import javax.swing.Action;
 import javax.swing.JButton;
+import javax.swing.InputMap;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.KeyStroke;
@@ -42,10 +45,11 @@ class BattleControllerTest {
 
     private AppController app;
     private BattleController controller;
+    private SettingsService settings;
 
     private void setUp() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            SettingsService settings = new SettingsService(
+            settings = new SettingsService(
                     new SettingsRepository(directory.resolve("settings.properties")));
             app = new AppController(() -> { }, new GameEngine(), new TestLoop(), ignored -> { }, ignored -> { },
                     new ScoreBoardService(new ScoreRepository(directory.resolve("scores.tsv"))),
@@ -134,6 +138,50 @@ class BattleControllerTest {
             assertTrue(app.battleScreen().isMenuVisible());
         });
         controller.stop();
+    }
+
+    @Test
+    @DisplayName("대전 도중 설정에서 키를 바꾸면 진행 중인 판에 바로 적용된다")
+    void keyChangeAppliesToCurrentBattle() throws Exception {
+        setUp();
+        SwingUtilities.invokeAndWait(() -> {
+            app.startLocalBattle(BattleMode.NORMAL);
+            BattleScreen screen = app.battleScreen();
+            press(screen, KeyEvent.VK_ESCAPE);
+            button("설정").doClick(0);
+
+            var current = settings.current();
+            var p1 = new java.util.LinkedHashMap<>(current.p1KeyBindings());
+            p1.put(tetris.game.GameAction.LEFT.name(), KeyEvent.VK_J);
+            settings.update(current.withP1KeyBindings(p1));
+
+            InputMap keys = screen.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
+            assertNotNull(keys.get(KeyStroke.getKeyStroke(KeyEvent.VK_J, 0, false)));
+            assertNull(keys.get(KeyStroke.getKeyStroke(KeyEvent.VK_A, 0, false)));
+            assertNotNull(keys.get(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0, false)));
+
+            button("돌아가기").doClick(0);
+            assertTrue(hasLabel("J/D 이동 · S 아래 · W 회전 · F 바로 내리기"));
+            assertTrue(controller.isPaused());
+
+            button("게임으로 돌아가기").doClick(0);
+            assertFalse(controller.isPaused());
+        });
+        controller.stop();
+    }
+
+    @Test
+    @DisplayName("대전 중이 아닐 때 설정을 바꾸면 대전 화면 키를 건드리지 않는다")
+    void keyChangeOutsideBattleIsIgnored() throws Exception {
+        setUp();
+        SwingUtilities.invokeAndWait(() -> {
+            var current = settings.current();
+            var p1 = new java.util.LinkedHashMap<>(current.p1KeyBindings());
+            p1.put(tetris.game.GameAction.LEFT.name(), KeyEvent.VK_J);
+            settings.update(current.withP1KeyBindings(p1));
+            assertNull(app.battleScreen().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                    .get(KeyStroke.getKeyStroke(KeyEvent.VK_J, 0, false)));
+        });
     }
 
     @Test

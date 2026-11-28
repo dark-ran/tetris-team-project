@@ -3,6 +3,7 @@ package tetris.app;
 import java.awt.event.KeyEvent;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import tetris.game.BattleMode;
 import tetris.game.BattleOutcome;
@@ -45,6 +46,7 @@ public final class BattleController {
 
         timer = new Timer(50, event -> refresh());
         app.setLocalBattleStarter(this::start);
+        settingsService.addChangeListener(this::onSettingsChanged);
     }
 
     /** 새로운 로컬 대전을 시작한다. */
@@ -71,23 +73,15 @@ public final class BattleController {
         thread1 = new PlayerGameThread(p1, this::refresh);
         thread2 = new PlayerGameThread(p2, this::refresh);
 
-        keyMapper.updateBattleBindings(
-                settings.p1KeyBindings(), settings.p2KeyBindings());
-
         screen.hideResult();
-        screen.clearKeys();
         screen.setStatusMessage(null, false);
         screen.setMode(mode);
 
-        bindKeys(settings);
+        applyKeyBindings(settings);
 
         // 일시정지 메뉴: 재개 / 설정 / 시작 메뉴 / 종료
         screen.setMenuActions(this::resumeFromMenu, app::showSettings,
                 app::showStartMenu, app::exit);
-
-        screen.setControlsGuide(
-                controlsGuide(settings.p1KeyBindings()),
-                controlsGuide(settings.p2KeyBindings()));
 
         running = true;
         paused = false;
@@ -107,6 +101,31 @@ public final class BattleController {
         timer.start();
 
         screen.showScreen();
+    }
+
+    /** 대전 도중 설정에서 키를 바꾸면 진행 중인 판에도 바로 적용한다. */
+    private void onSettingsChanged(GameSettings settings) {
+        if (!running || screen == null) return;
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(() -> onSettingsChanged(settings));
+            return;
+        }
+        thread1.clearPressedKeys();
+        thread2.clearPressedKeys();
+        applyKeyBindings(settings);
+    }
+
+    /** 설정의 P1/P2 키로 입력과 조작 안내를 다시 연결한다. */
+    private void applyKeyBindings(GameSettings settings) {
+        keyMapper.updateBattleBindings(
+                settings.p1KeyBindings(), settings.p2KeyBindings());
+
+        screen.clearKeys();
+        bindKeys(settings);
+
+        screen.setControlsGuide(
+                controlsGuide(settings.p1KeyBindings()),
+                controlsGuide(settings.p2KeyBindings()));
     }
 
     /** P1/P2 조작 키를 연결한다. */
