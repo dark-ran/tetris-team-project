@@ -6,6 +6,7 @@ import java.awt.event.WindowEvent;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import tetris.app.AppController;
+import tetris.lan.LanLobby;
 import tetris.ui.AppTheme;
 import tetris.app.BattleController;
 import tetris.settings.SettingsService;
@@ -23,12 +24,14 @@ public class Main {
 
             // 로컬 2인 대전 연결
             BattleController battleController = new BattleController(app, settingsService);
-            
+            LanLobby lobby = new LanLobby(app);
+            app.setP2PLobby(lobby, lobby::showLobby);
             window.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
             window.addWindowListener(new WindowAdapter() {
                 @Override
                 public void windowClosing(WindowEvent event) {
                     battleController.stop();
+                    lobby.close();
                     app.exit();
                 }
             });
