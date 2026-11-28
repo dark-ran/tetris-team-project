@@ -192,6 +192,11 @@ public class AppController {
 
     public JPanel view() { return view; }
     public AppState state() { return state; }
+
+    /** 대전 화면이거나, 대전 중에 연 설정 화면이라 곧 대전으로 돌아올 수 있는 상태인지. */
+    public boolean isInBattle() {
+        return state == AppState.BATTLE || (state == AppState.SETTINGS && settingsFromBattle);
+    }
     public ScoreEntry pendingScore() { requireEdt(); return pendingScore; }
 
     /** 같은 조회 시점의 게임 상태와 앱 후처리 정보를 UI에 제공한다. */

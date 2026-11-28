@@ -15,6 +15,7 @@ import tetris.loop.PlayerGameThread;
 import tetris.settings.GameSettings;
 import tetris.settings.SettingsService;
 import tetris.ui.BattleScreen;
+import tetris.ui.SwingKeyBindings;
 
 /** 한 PC에서 두 플레이어의 대전 진행을 관리한다. */
 public final class BattleController {
@@ -70,19 +71,13 @@ public final class BattleController {
         thread1 = new PlayerGameThread(p1, this::refresh);
         thread2 = new PlayerGameThread(p2, this::refresh);
 
-        keyMapper.updateBattleBindings(
-                settings.p1KeyBindings(), settings.p2KeyBindings());
-
         screen.hideResult();
-        screen.clearKeys();
         screen.setStatusMessage(null, false);
         screen.setMode(mode);
+        screen.setMenuActions(this::togglePause, app::showSettings,
+                app::showStartMenu, app::exit);
 
-        bindKeys(settings);
-
-        screen.setControlsGuide(
-                controlsGuide(settings.p1KeyBindings()),
-                controlsGuide(settings.p2KeyBindings()));
+        applyKeyBindings();
 
         running = true;
         paused = false;
@@ -102,6 +97,21 @@ public final class BattleController {
         timer.start();
 
         screen.showScreen();
+    }
+
+    /** 저장된 설정의 P1/P2 키를 대전 화면에 다시 연결한다. 설정 화면에서 키를 바꾼 뒤 재개할 때도 쓴다. */
+    private void applyKeyBindings() {
+        GameSettings settings = settingsService.current();
+
+        keyMapper.updateBattleBindings(
+                settings.p1KeyBindings(), settings.p2KeyBindings());
+
+        screen.clearKeys();
+        bindKeys(settings);
+
+        screen.setControlsGuide(
+                controlsGuide(settings.p1KeyBindings()),
+                controlsGuide(settings.p2KeyBindings()));
     }
 
     /** P1/P2 조작 키를 연결한다. */
@@ -145,15 +155,15 @@ public final class BattleController {
     }
 
     private String keyText(java.util.Map<String, Integer> keys, GameAction action) {
-        return KeyEvent.getKeyText(keys.get(action.name()));
+        return SwingKeyBindings.keyText(keys.get(action.name()));
     }
 
     /** 화면 갱신과 승패 판정은 Swing EDT에서 처리한다. */
     private void refresh() {
         if (!running) return;
 
-        // 대전 화면을 벗어나면 게임 스레드 정지
-        if (app.state() != AppState.BATTLE) {
+        // 대전 화면을 벗어나면 게임 스레드 정지. 대전 중 연 설정 화면은 벗어난 것으로 보지 않는다.
+        if (!app.isInBattle()) {
             stop();
             return;
         }
@@ -194,16 +204,29 @@ public final class BattleController {
             thread1.pause();
             thread2.pause();
 
-            screen.setStatusMessage("일시정지 · Esc로 재개", false);
+            screen.setStatusMessage("일시정지", true);
+            screen.showMenu();
         } else {
             startedAt += System.nanoTime() - pausedAt;
             paused = false;
+            // 메뉴가 열려 있는 동안에는 Esc를 뗀 이벤트가 전달되지 않으므로 직접 초기화한다.
+            escapePressed = false;
 
+            applyKeyBindings();
             thread1.resume();
             thread2.resume();
 
             screen.setStatusMessage(null, false);
+            screen.hideMenu();
         }
+    }
+
+    public boolean isRunning() {
+        return running;
+    }
+
+    public boolean isPaused() {
+        return paused;
     }
 
     /** 대전 종료 및 결과 표시 */
