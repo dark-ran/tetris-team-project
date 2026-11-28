@@ -55,6 +55,20 @@ class PlayerGameThreadTest {
     }
 
     @Test
+    @DisplayName("짧게 눌렀다 떼면 한 칸만 움직인다")
+    void shortTapMovesOnce() throws Exception {
+        session.start(BattleMode.NORMAL, Difficulty.NORMAL);
+        thread.start();
+        int before = pieceColumn();
+
+        thread.press(GameAction.LEFT);
+        waitUntil(() -> pieceColumn() != before);
+        thread.release(GameAction.LEFT);
+        Thread.sleep(PlayerGameThread.REPEAT_DELAY + 2 * PlayerGameThread.REPEAT_INTERVAL);
+        assertEquals(before - 1, pieceColumn());
+    }
+
+    @Test
     @DisplayName("키를 누르고 있으면 반복 이동하고, 떼면 멈춘다")
     void repeatsHeldKey() throws Exception {
         session.start(BattleMode.NORMAL, Difficulty.NORMAL);

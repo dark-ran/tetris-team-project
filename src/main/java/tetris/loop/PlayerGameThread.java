@@ -1,7 +1,7 @@
 package tetris.loop;
 
+import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -23,15 +23,19 @@ public final class PlayerGameThread {
     private final BlockingQueue<GameAction> inputQueue =
             new LinkedBlockingQueue<>();
 
-    private final Set<GameAction> pressedKeys =
-            ConcurrentHashMap.newKeySet();
+    /** 누르고 있는 키와 그 키가 다음에 반복될 시각(nanoTime). */
+    private final Map<GameAction, Long> pressedKeys =
+            new ConcurrentHashMap<>();
 
     private volatile boolean running;
     private volatile boolean paused;
 
     private Thread worker;
 
-    private static final long REPEAT_INTERVAL = 100;
+    /** 키를 누른 뒤 반복 이동이 시작되기까지의 시간. 짧게 누르면 한 칸만 움직인다. */
+    static final long REPEAT_DELAY = 170;
+    /** 반복 이동 간격. */
+    static final long REPEAT_INTERVAL = 100;
 
     public PlayerGameThread(
             PlayerSession session,
@@ -109,7 +113,9 @@ public final class PlayerGameThread {
 
         if (!running || paused) return;
 
-        if (pressedKeys.add(action)) {
+        long firstRepeat = System.nanoTime()
+                + TimeUnit.MILLISECONDS.toNanos(REPEAT_DELAY);
+        if (pressedKeys.putIfAbsent(action, firstRepeat) == null) {
             submit(action);
         }
     }
@@ -128,7 +134,6 @@ public final class PlayerGameThread {
     private void runLoop() {
 
         long lastGravity = System.nanoTime();
-        long lastRepeat = System.nanoTime();
 
         try {
 
@@ -139,7 +144,6 @@ public final class PlayerGameThread {
                     Thread.sleep(20);
 
                     lastGravity = System.nanoTime();
-                    lastRepeat = System.nanoTime();
 
                     continue;
                 }
@@ -160,27 +164,26 @@ public final class PlayerGameThread {
 
                 long now = System.nanoTime();
 
-                // 키를 누르고 있는 동안 반복 이동
-                if (TimeUnit.NANOSECONDS.toMillis(
-                        now - lastRepeat) >= REPEAT_INTERVAL) {
+                // 키를 누르고 있는 동안 반복 이동. 키마다 누른 시각을 기준으로 센다.
+                for (Map.Entry<GameAction, Long> key : pressedKeys.entrySet()) {
 
-                    for (GameAction key : pressedKeys) {
-
-                        if (!running || paused
-                                || session.isGameOver()) {
-                            break;
-                        }
-
-                        if (key == GameAction.LEFT
-                                || key == GameAction.RIGHT
-                                || key == GameAction.DOWN) {
-
-                            session.apply(key);
-                            changed = true;
-                        }
+                    if (!running || paused || session.isGameOver()) {
+                        break;
                     }
 
-                    lastRepeat = now;
+                    GameAction held = key.getKey();
+                    if (held != GameAction.LEFT
+                            && held != GameAction.RIGHT
+                            && held != GameAction.DOWN) {
+                        continue;
+                    }
+
+                    if (now - key.getValue() >= 0) {
+                        session.apply(held);
+                        changed = true;
+                        pressedKeys.replace(held, key.getValue(),
+                                now + TimeUnit.MILLISECONDS.toNanos(REPEAT_INTERVAL));
+                    }
                 }
 
                 // 현재 레벨에 따른 자동 낙하
