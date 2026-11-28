@@ -263,10 +263,28 @@ class LanLobbyTest {
                     return null;
                 });
                 await(() -> text(peer.lobby).contains("연결하지 못했습니다"));
+                await(() -> text(peer.lobby).contains("포트를 이미 다른 프로그램이 쓰고"));
                 assertTrue(onEdt(() -> button(peer.lobby, "서버 열기").isEnabled()));
             } finally {
                 onEdt(() -> { peer.lobby.close(); peer.app.exit(); return null; });
             }
+        }
+    }
+
+    @Test
+    void refusedConnectionExplainsNetworkAndFirewallChecks() throws Exception {
+        int closedPort;
+        try (var probe = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            closedPort = probe.getLocalPort();
+        }
+        Peer peer = onEdt(() -> openLobby("refused", closedPort));
+        try {
+            connect(peer, "127.0.0.1");
+            await(() -> text(peer.lobby).contains("방화벽"));
+            assertTrue(text(peer.lobby).contains("같은 네트워크"));
+            assertTrue(onEdt(() -> button(peer.lobby, "클라이언트 접속").isEnabled()));
+        } finally {
+            onEdt(() -> { peer.lobby.close(); peer.app.exit(); return null; });
         }
     }
 
@@ -357,6 +375,50 @@ class LanLobbyTest {
                 .get(KeyStroke.getKeyStroke(keyCode, 0, false));
         if (name != null) {
             screen.getActionMap().get(name).actionPerformed(new ActionEvent(screen, 0, "key"));
+        }
+    }
+
+    @Test
+    void slowPongsShowLagStatusAndFastPongClearsIt() throws Exception {
+        Peer host = onEdt(() -> openLobby("lag-host", 0));
+        Peer guest = null;
+        try {
+            onEdt(() -> {
+                component(host.lobby, JComboBox.class).setSelectedItem("127.0.0.1");
+                button(host.lobby, "서버 열기").doClick(0);
+                return null;
+            });
+            await(() -> text(host.lobby).contains("서버 대기 중"));
+            int port = onEdt(() -> {
+                String label = text(host.lobby);
+                return Integer.parseInt(label.substring(label.lastIndexOf("TCP ") + 4).trim());
+            });
+            Peer client = onEdt(() -> openLobby("lag-guest", port));
+            guest = client;
+            connect(client, "127.0.0.1");
+            await(() -> isGameStartAvailable(client));
+            startBoth(host, client);
+            onEdt(() -> {
+                var pong = LanLobby.class.getDeclaredMethod("pong", long.class);
+                pong.setAccessible(true);
+                long slow = System.nanoTime() - java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(300);
+                pong.invoke(client.lobby, slow);
+                pong.invoke(client.lobby, slow);
+                assertEquals("", labelText(client));
+                pong.invoke(client.lobby, slow);
+                assertEquals("랙 걸린 상태", labelText(client));
+                pong.invoke(client.lobby, System.nanoTime());
+                assertEquals("", labelText(client));
+                return null;
+            });
+        } finally {
+            Peer client = guest;
+            onEdt(() -> {
+                host.lobby.close();
+                host.app.exit();
+                if (client != null) { client.lobby.close(); client.app.exit(); }
+                return null;
+            });
         }
     }
 
