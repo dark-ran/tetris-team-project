@@ -15,6 +15,7 @@ import tetris.loop.PlayerGameThread;
 import tetris.settings.GameSettings;
 import tetris.settings.SettingsService;
 import tetris.ui.BattleScreen;
+import tetris.ui.SwingKeyBindings;
 
 /** 한 PC에서 두 플레이어의 대전 진행을 관리한다. */
 public final class BattleController {
@@ -80,6 +81,10 @@ public final class BattleController {
 
         bindKeys(settings);
 
+        // 일시정지 메뉴: 재개 / 설정 / 시작 메뉴 / 종료
+        screen.setMenuActions(this::resumeFromMenu, app::showSettings,
+                app::showStartMenu, app::exit);
+
         screen.setControlsGuide(
                 controlsGuide(settings.p1KeyBindings()),
                 controlsGuide(settings.p2KeyBindings()));
@@ -114,11 +119,12 @@ public final class BattleController {
             bindKey(code);
         }
 
-        // Esc로 두 플레이어를 동시에 일시정지
+        // Esc로 두 플레이어를 동시에 일시정지하고 메뉴를 연다.
+        // 메뉴가 떠 있을 때의 Esc는 BattleScreen이 받아 재개 동작을 부른다.
         screen.bindKey(KeyEvent.VK_ESCAPE, () -> {
             if (!escapePressed) {
                 escapePressed = true;
-                togglePause();
+                openMenu();
             }
         }, () -> escapePressed = false);
     }
@@ -145,15 +151,17 @@ public final class BattleController {
     }
 
     private String keyText(java.util.Map<String, Integer> keys, GameAction action) {
-        return KeyEvent.getKeyText(keys.get(action.name()));
+        return SwingKeyBindings.keyText(keys.get(action.name()));
     }
 
     /** 화면 갱신과 승패 판정은 Swing EDT에서 처리한다. */
     private void refresh() {
         if (!running) return;
 
-        // 대전 화면을 벗어나면 게임 스레드 정지
-        if (app.state() != AppState.BATTLE) {
+        // 대전 화면을 벗어나면 게임 스레드 정지.
+        // 일시정지 메뉴에서 설정에 들어간 경우는 돌아올 수 있으므로 유지한다.
+        AppState state = app.state();
+        if (state != AppState.BATTLE && !(state == AppState.SETTINGS && paused)) {
             stop();
             return;
         }
@@ -183,27 +191,50 @@ public final class BattleController {
         }
     }
 
+    /** 두 플레이어를 일시정지하고 대전 메뉴를 연다. */
+    private void openMenu() {
+        if (!running || paused) return;
+        pause();
+        screen.showMenu();
+    }
+
+    /** 메뉴의 "게임으로 돌아가기"나 Esc로 메뉴를 닫고 대전을 이어 간다. */
+    private void resumeFromMenu() {
+        screen.hideMenu();
+        escapePressed = false;
+        if (running && paused) resume();
+    }
+
     /** 두 플레이어의 게임을 동시에 일시정지하거나 재개한다. */
     public void togglePause() {
         if (!running) return;
 
-        if (!paused) {
-            paused = true;
-            pausedAt = System.nanoTime();
+        if (!paused) pause();
+        else resume();
+    }
 
-            thread1.pause();
-            thread2.pause();
+    private void pause() {
+        paused = true;
+        pausedAt = System.nanoTime();
 
-            screen.setStatusMessage("일시정지 · Esc로 재개", false);
-        } else {
-            startedAt += System.nanoTime() - pausedAt;
-            paused = false;
+        thread1.pause();
+        thread2.pause();
+    }
 
-            thread1.resume();
-            thread2.resume();
+    private void resume() {
+        startedAt += System.nanoTime() - pausedAt;
+        paused = false;
 
-            screen.setStatusMessage(null, false);
-        }
+        thread1.resume();
+        thread2.resume();
+    }
+
+    boolean isRunning() {
+        return running;
+    }
+
+    boolean isPaused() {
+        return paused;
     }
 
     /** 대전 종료 및 결과 표시 */

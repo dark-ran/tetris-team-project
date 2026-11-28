@@ -160,7 +160,7 @@ public final class GameSettings {
             Map<String, Integer> p1, Map<String, Integer> p2) {
         for (Integer code : p1.values()) {
             if (p2.containsValue(code)) {
-                throw new IllegalArgumentException("Duplicate P1/P2 key: " + code);
+                throw new IllegalArgumentException("P1과 P2에 같은 키를 지정할 수 없습니다.");
             }
         }
     }
