@@ -76,7 +76,6 @@ public final class BattleController {
         screen.hideResult();
         screen.setStatusMessage(null, false);
         screen.setMode(mode);
-
         applyKeyBindings(settings);
 
         // 일시정지 메뉴: 재개 / 설정 / 시작 메뉴 / 종료
@@ -177,10 +176,8 @@ public final class BattleController {
     private void refresh() {
         if (!running) return;
 
-        // 대전 화면을 벗어나면 게임 스레드 정지.
-        // 일시정지 메뉴에서 설정에 들어간 경우는 돌아올 수 있으므로 유지한다.
-        AppState state = app.state();
-        if (state != AppState.BATTLE && !(state == AppState.SETTINGS && paused)) {
+        // 대전 화면을 벗어나면 게임 스레드 정지. 대전 중 연 설정 화면은 벗어난 것으로 보지 않는다.
+        if (!app.isInBattle()) {
             stop();
             return;
         }
@@ -248,11 +245,11 @@ public final class BattleController {
         thread2.resume();
     }
 
-    boolean isRunning() {
+    public boolean isRunning() {
         return running;
     }
 
-    boolean isPaused() {
+    public boolean isPaused() {
         return paused;
     }
 

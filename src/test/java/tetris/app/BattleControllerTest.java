@@ -12,6 +12,7 @@ import java.awt.Container;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import javax.swing.Action;
 import javax.swing.JButton;
@@ -23,6 +24,8 @@ import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import tetris.game.BattleMode;
 import tetris.game.GameEngine;
 import tetris.loop.GameLoop;
@@ -214,5 +217,83 @@ class BattleControllerTest {
             controller.togglePause();
             assertFalse(controller.isPaused());
         });
+    }
+    @Test
+    @DisplayName("설정 화면에서 입력해 저장한 키가 파일에 남고 진행 중인 판에 바로 적용된다")
+    void keysCapturedInSettingsAreSavedAndApplied() throws Exception {
+        setUp();
+        SwingUtilities.invokeAndWait(() -> {
+            app.startLocalBattle(BattleMode.NORMAL);
+            press(app.battleScreen(), KeyEvent.VK_ESCAPE);
+            button("설정").doClick(0);
+            captureKey("A", KeyEvent.VK_J);
+            captureKey("Enter", KeyEvent.VK_K);
+            button("설정 저장").doClick(0);
+            SettingsService reloaded = new SettingsService(
+                    new SettingsRepository(directory.resolve("settings.properties")));
+            assertEquals(KeyEvent.VK_J, reloaded.current().p1KeyBindings().get("LEFT"));
+            assertEquals(KeyEvent.VK_K, reloaded.current().p2KeyBindings().get("HARD_DROP"));
+            app.closeSettings();
+            assertNotNull(keyAction(KeyEvent.VK_J));
+            assertNull(keyAction(KeyEvent.VK_A));
+            assertNotNull(keyAction(KeyEvent.VK_K));
+            assertNull(keyAction(KeyEvent.VK_ENTER));
+            button("게임으로 돌아가기").doClick(0);
+            assertFalse(controller.isPaused());
+            press(app.battleScreen(), KeyEvent.VK_ESCAPE);
+            assertTrue(controller.isPaused());
+        });
+        controller.stop();
+    }
+
+    @ParameterizedTest
+    @EnumSource(BattleMode.class)
+    @DisplayName("한쪽이 쌓여 끝나면 결과를 보여주고, 다시 하기는 같은 모드로 새로 시작한다")
+    void topOutShowsResultAndRematchRestartsTheSameMode(BattleMode mode) throws Exception {
+        setUp();
+        SwingUtilities.invokeAndWait(() -> {
+            app.startLocalBattle(mode);
+            for (int count = 0; count < 50; count++) {
+                key(KeyEvent.VK_F, false);
+                key(KeyEvent.VK_F, true);
+            }
+        });
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        boolean[] shown = {false};
+        while (System.nanoTime() < deadline) {
+            SwingUtilities.invokeAndWait(() -> shown[0] = app.battleScreen().isResultVisible());
+            if (shown[0]) break;
+            Thread.sleep(10);
+        }
+        SwingUtilities.invokeAndWait(() -> {
+            assertTrue(app.battleScreen().isResultVisible());
+            assertFalse(controller.isRunning());
+            button("다시 하기").doClick(0);
+            assertTrue(controller.isRunning());
+            assertFalse(app.battleScreen().isResultVisible());
+            assertTrue(hasLabel(mode.toString()));
+        });
+        controller.stop();
+    }
+
+    private Object keyAction(int keyCode) {
+        return app.battleScreen().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .get(KeyStroke.getKeyStroke(keyCode, 0, false));
+    }
+
+    private void key(int code, boolean release) {
+        BattleScreen screen = app.battleScreen();
+        Object name = screen.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .get(KeyStroke.getKeyStroke(code, 0, release));
+        assertNotNull(name);
+        screen.getActionMap().get(name).actionPerformed(new ActionEvent(screen, 0, ""));
+    }
+
+    private void captureKey(String label, int code) {
+        JButton key = button(label);
+        key.doClick(0);
+        KeyEvent event = new KeyEvent(key, KeyEvent.KEY_PRESSED,
+                System.currentTimeMillis(), 0, code, KeyEvent.CHAR_UNDEFINED);
+        for (var listener : key.getKeyListeners()) listener.keyPressed(event);
     }
 }

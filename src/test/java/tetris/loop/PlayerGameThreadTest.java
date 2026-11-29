@@ -1,13 +1,16 @@
 package tetris.loop;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -136,5 +139,81 @@ class PlayerGameThreadTest {
         }
         assertTrue(session.isGameOver());
         waitUntil(() -> !thread.isRunning());
+    }
+    @Test
+    @DisplayName("두 플레이어 스레드가 각자 누른 키를 동시에 반복하고, 일시정지 중 입력은 버린다")
+    void bothPlayersRepeatTheirOwnHeldKeys() throws Exception {
+        PlayerSession first = started();
+        PlayerSession second = started();
+        PlayerGameThread one = new PlayerGameThread(first, () -> { });
+        PlayerGameThread two = new PlayerGameThread(second, () -> { });
+        int firstColumn = first.snapshot().currentPiece().column();
+        int secondColumn = second.snapshot().currentPiece().column();
+        try {
+            one.start();
+            two.start();
+            one.press(GameAction.LEFT);
+            two.press(GameAction.RIGHT);
+            waitUntil(() -> first.snapshot().currentPiece().column() <= firstColumn - 2
+                    && second.snapshot().currentPiece().column() >= secondColumn + 2);
+            one.release(GameAction.LEFT);
+            two.release(GameAction.RIGHT);
+            one.pause();
+            two.pause();
+            Thread.sleep(50);
+            int frozenFirst = first.snapshot().currentPiece().column();
+            int frozenSecond = second.snapshot().currentPiece().column();
+            one.press(GameAction.RIGHT);
+            two.submit(GameAction.LEFT);
+            Thread.sleep(150);
+            assertEquals(frozenFirst, first.snapshot().currentPiece().column());
+            assertEquals(frozenSecond, second.snapshot().currentPiece().column());
+        } finally {
+            one.stop();
+            two.stop();
+        }
+    }
+
+    @Test
+    @DisplayName("바로 내리기는 길게 눌러도 한 번만 실행된다")
+    void holdingHardDropDoesNotRepeat() throws Exception {
+        session.start(BattleMode.NORMAL, Difficulty.NORMAL);
+        thread.start();
+        thread.press(GameAction.HARD_DROP);
+        waitUntil(() -> session.score() > 0);
+        int[][] locked = session.snapshot().boardCells();
+        thread.press(GameAction.HARD_DROP);
+        Thread.sleep(250);
+        assertArrayEquals(locked, session.snapshot().boardCells());
+        thread.release(GameAction.HARD_DROP);
+        long score = session.score();
+        thread.press(GameAction.HARD_DROP);
+        waitUntil(() -> session.score() > score);
+    }
+
+    @Test
+    @DisplayName("키를 누르지 않아도 자동으로 내려오고, 화면 갱신은 EDT에서 알린다")
+    void gravityUpdatesOnEdt() throws Exception {
+        PlayerSession own = started();
+        AtomicBoolean updated = new AtomicBoolean();
+        AtomicBoolean allOnEdt = new AtomicBoolean(true);
+        PlayerGameThread worker = new PlayerGameThread(own, () -> {
+            if (!SwingUtilities.isEventDispatchThread()) allOnEdt.set(false);
+            updated.set(true);
+        });
+        int row = own.snapshot().currentPiece().row();
+        try {
+            worker.start();
+            waitUntil(() -> own.snapshot().currentPiece().row() > row && updated.get());
+            assertTrue(allOnEdt.get());
+        } finally {
+            worker.stop();
+        }
+    }
+
+    private static PlayerSession started() {
+        PlayerSession started = new PlayerSession();
+        started.start(BattleMode.NORMAL, Difficulty.NORMAL);
+        return started;
     }
 }
