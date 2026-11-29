@@ -37,7 +37,7 @@
 | R2-07 | 시작 메뉴의 아이템 모드와 모드별 기록 | 두 시작 경로, 모드별 Top 10. ItemModeConnectionTest·ModeScoreBoardTest | #21, #28 |
 | R2-08 | 매 10줄 보상, 새 미리보기와 실제 생성 일치 | 누적 줄 수·예약 아이템·Tetromino 전체 정보 전달. 아이템별 ConnectionTest | #21, #23, #28 |
 | R2-09 | L의 무작위 부착, 고정 행 삭제, 일반 점수 | 네 위치 각 25%, 회전 반영, 빈칸이 있어도 해당 행 삭제. LineClearItemEngineTest | #21 |
-| R2-10 | 너비 4 무게추, 아래 제거, 첫 접촉 후 좌우 금지 | 6칸 W, 고정 후 소멸·점수 0. WeightItemEngineTest·WeightItemConnectionTest | #21 |
+| R2-10 | 너비 4 무게추, 아래 제거, 첫 접촉 후 좌우 금지 | 6칸 W, 바닥에 고정 유지·점수 0. WeightItemEngineTest·WeightItemConnectionTest | #21 |
 | R2-11 | 자체 아이템 최소 3종 | B 폭탄·G 황금·1칸 블록을 모두 10줄 보상에 연결. 각 기능·화면·연결 테스트 | #23, #28 |
 | R2-12 | 문자 구분·색각 설정·쉬운 확장·명세 | L/W/B/G/1과 공통 PieceRules·모양 정보, [아이템 명세](game-guide.md#아이템-등장) | #21, #23, #28 |
 | R2-13 | 작업 배정·진척·브랜치·PR·이슈 추적 | [대표 이슈 #19](https://github.com/dark-ran/tetris-team-project/issues/19), PR 작성·병합 이력, [작업 현황](req2-team-plan.md) | #19 |
