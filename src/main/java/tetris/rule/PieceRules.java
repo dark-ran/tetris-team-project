@@ -17,7 +17,7 @@ public record PieceRules(PieceMovement movement, LockEffect lockEffect,
             ItemType.LINE_CLEAR, new PieceRules(PieceMovement.STANDARD, new LineClearEffect()),
             ItemType.BOMB, new PieceRules(new BombMovement(), new BombEffect(), false, false),
             ItemType.WEIGHT, new PieceRules(new CrushingMovement(),
-                    (board, piece, row, column) -> Set.of(), false, false));
+                    (board, piece, row, column) -> Set.of(), false, true));
 
     public PieceRules(PieceMovement movement, LockEffect lockEffect) {
         this(movement, lockEffect, true, true);

@@ -48,10 +48,15 @@ class WeightItemConnectionTest {
                 assertEquals(18, engine.state().score());
                 assertTrue(++steps <= 20);
             }
-            assertArrayEquals(new int[20][10], engine.state().board().snapshot());
+            for (int[] cell : weight.cells()) {
+                assertEquals(PieceType.I.cellValue(),
+                        engine.state().board().snapshot()[18 + cell[0]][3 + cell[1]]);
+                assertEquals(ItemType.WEIGHT,
+                        engine.state().board().itemAt(18 + cell[0], 3 + cell[1]));
+            }
             assertEquals(0, engine.state().totalClearedRows());
             app.handleAction(GameAction.HARD_DROP);
-            assertEquals(37, engine.state().score());
+            assertEquals(35, engine.state().score(), "다음 I는 남아 있는 W 위에서 멈추고 17칸 낙하 점수를 받는다.");
             app.exit();
         });
     }

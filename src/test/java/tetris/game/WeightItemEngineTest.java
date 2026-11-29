@@ -1,11 +1,16 @@
 package tetris.game;
 
 import static org.junit.jupiter.api.Assertions.*;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import tetris.board.Board;
 import tetris.piece.ItemType;
 import tetris.piece.PieceQueue;
 import tetris.piece.PieceType;
@@ -13,7 +18,7 @@ import tetris.piece.Tetromino;
 
 class WeightItemEngineTest {
     @ParameterizedTest @EnumSource(value = GameAction.class, names = {"TICK", "DOWN", "HARD_DROP"})
-    void crushesThePathWithoutScoringRowsOrLeavingItsBody(GameAction action) {
+    void crushesThePathAndLeavesItsSixCellsOnTheFloorWithoutClearingRows(GameAction action) {
         GameEngine engine = sequence(new Tetromino(PieceType.O), Tetromino.weight());
         engine.newGame(GameMode.ITEM);
         moveToColumn(engine, 4);
@@ -32,7 +37,7 @@ class WeightItemEngineTest {
             assertEquals(0, engine.apply(action).clearedRows());
             assertTrue(++steps <= 20);
         }
-        assertArrayEquals(new int[20][10], engine.state().board().snapshot());
+        assertWeightOnFloor(engine.state().board(), 3);
         assertEquals(0, engine.state().totalClearedRows());
         assertEquals(ItemType.NONE, engine.state().currentPiece().itemType());
         assertTrue(engine.apply(GameAction.LEFT).changed(), "다음 일반 블록은 다시 좌우로 움직인다.");
@@ -58,14 +63,78 @@ class WeightItemEngineTest {
         assertFalse(engine.apply(GameAction.RIGHT).changed());
         engine.apply(GameAction.HARD_DROP);
         int[][] remaining = engine.state().board().snapshot();
-        assertEquals(22, Arrays.stream(remaining).flatMapToInt(Arrays::stream).filter(v -> v != 0).count());
+        assertEquals(28, Arrays.stream(remaining).flatMapToInt(Arrays::stream).filter(v -> v != 0).count());
         for (int row = 10; row < 20; row++) {
             assertEquals(PieceType.O.cellValue(), remaining[row][0]);
             assertEquals(PieceType.O.cellValue(), remaining[row][1]);
-            for (int col = 2; col < 10; col++) assertEquals(0, remaining[row][col]);
+            for (int col = 2; col < 10; col++) {
+                boolean weightCell = row == 18 && (col == 3 || col == 4)
+                        || row == 19 && col <= 5;
+                assertEquals(weightCell ? PieceType.I.cellValue() : 0, remaining[row][col]);
+                assertEquals(weightCell ? ItemType.WEIGHT : ItemType.NONE,
+                        engine.state().board().itemAt(row, col));
+            }
         }
         assertEquals(PieceType.I.cellValue(), remaining[9][0]);
         assertEquals(PieceType.I.cellValue(), remaining[9][1]);
+    }
+
+    @Test void landedWeightBlocksTheNextPieceAndItsCellsClearWithACompletedRow() {
+        GameEngine engine = sequence(Tetromino.weight(), Tetromino.singleCell(),
+                Tetromino.singleCell(), Tetromino.singleCell(), Tetromino.singleCell(),
+                Tetromino.singleCell(), Tetromino.singleCell());
+        engine.newGame(GameMode.ITEM);
+        engine.apply(GameAction.HARD_DROP);
+        assertWeightOnFloor(engine.state().board(), 3);
+        moveToColumn(engine, 4);
+        assertEquals(17, engine.state().landingRow(), "다음 블록은 고정된 W 위에 착지해야 한다.");
+
+        for (int column : new int[] {0, 1, 2, 7, 8, 9}) {
+            moveToColumn(engine, column);
+            GameActionResult result = engine.apply(GameAction.HARD_DROP);
+            assertEquals(column == 9 ? 1 : 0, result.clearedRows());
+        }
+        assertEquals(1, engine.state().totalClearedRows());
+        Board board = engine.state().board();
+        int[][] expected = new int[20][10];
+        expected[19][4] = expected[19][5] = PieceType.I.cellValue();
+        assertArrayEquals(expected, board.snapshot());
+        for (int column = 0; column < 10; column++) {
+            assertEquals(column == 4 || column == 5 ? ItemType.WEIGHT : ItemType.NONE,
+                    board.itemAt(19, column));
+            assertEquals(ItemType.NONE, board.itemAt(18, column));
+        }
+        engine.newGame(GameMode.ITEM);
+        assertArrayEquals(new int[20][10], engine.state().board().snapshot());
+    }
+
+    private static void assertWeightOnFloor(Board board, int column) {
+        int[][] expected = new int[20][10];
+        for (int[] cell : Tetromino.weight().cells()) {
+            expected[18 + cell[0]][column + cell[1]] = PieceType.I.cellValue();
+            assertEquals(ItemType.WEIGHT, board.itemAt(18 + cell[0], column + cell[1]));
+        }
+        assertArrayEquals(expected, board.snapshot());
+    }
+
+    @Test void landedWeightIsKeptInBattleSnapshotsAndLanMessagesWithoutScoringOrAttacking() throws Exception {
+        GameEngine engine = sequence(Tetromino.weight(), new Tetromino(PieceType.I));
+        PlayerSession session = new PlayerSession(engine);
+        session.start(BattleMode.ITEM, Difficulty.NORMAL);
+        assertTrue(session.apply(GameAction.HARD_DROP).attackLines().isEmpty());
+        assertEquals(0, session.score());
+        assertWeightOnFloor(engine.state().board(), 3);
+
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        LanSnapshotCodec.write(new DataOutputStream(bytes), session.snapshot());
+        PlayerSnapshot decoded = LanSnapshotCodec.read(
+                new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())), BattleMode.ITEM);
+        assertArrayEquals(engine.state().board().snapshot(), decoded.boardCells());
+        for (int[] cell : Tetromino.weight().cells()) {
+            assertEquals(ItemType.WEIGHT, decoded.itemAt(18 + cell[0], 3 + cell[1]));
+        }
+        assertEquals(0, decoded.score());
+        assertEquals(0, decoded.totalClearedRows());
     }
 
     private static GameEngine sequence(Tetromino... pieces) {

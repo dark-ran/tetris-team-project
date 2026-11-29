@@ -9,6 +9,9 @@ import org.junit.jupiter.params.provider.EnumSource;
 import tetris.board.Board;
 import tetris.game.CenteredPieceSpawnPolicy;
 import tetris.game.GameEngine;
+import tetris.game.GameAction;
+import tetris.game.BattleMode;
+import tetris.game.PlayerSnapshot;
 import tetris.game.GameMode;
 import tetris.piece.PieceQueue;
 import tetris.piece.Tetromino;
@@ -41,6 +44,22 @@ class WeightItemRenderingTest {
             for (int[] cell : weight.cells()) assertWhiteLetter(image,
                     new Rectangle(bounds.x + 5 + (3 + cell[1]) * size,
                             bounds.y + 5 + cell[0] * size, size - 4, size - 4));
+            engine.apply(GameAction.HARD_DROP);
+            board.render(engine.state());
+            image = GameMenuUiTest.paint(board);
+            for (int[] cell : weight.cells()) assertWhiteLetter(image,
+                    new Rectangle(bounds.x + 5 + (3 + cell[1]) * size,
+                            bounds.y + 5 + (18 + cell[0]) * size, size - 4, size - 4));
+            BattleBoardView battle = new BattleBoardView();
+            battle.setSize(280, 540);
+            battle.setAppearance(mode, true);
+            battle.render(PlayerSnapshot.of(engine.state(), BattleMode.ITEM));
+            image = GameMenuUiTest.paint(battle);
+            bounds = battle.boardBounds();
+            size = (bounds.width - 6) / Board.COLUMNS;
+            for (int[] cell : weight.cells()) assertWhiteLetter(image,
+                    new Rectangle(bounds.x + 5 + (3 + cell[1]) * size,
+                            bounds.y + 5 + (18 + cell[0]) * size, size - 4, size - 4));
         });
     }
 
