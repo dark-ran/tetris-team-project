@@ -23,8 +23,7 @@ import tetris.game.GameMode;
 import tetris.loop.GameLoop;
 import tetris.input.InputHandler;
 import tetris.input.KeyMapper;
-import tetris.rule.ScoreSystem;
-import tetris.rule.PieceRules;
+import tetris.rule.GameProgression;
 import tetris.rule.SpeedSystem;
 import tetris.scoreboard.ScoreBoardService;
 import tetris.scoreboard.ScoreEntry;
@@ -75,8 +74,7 @@ public class AppController {
     private final ScoreBoardService scores;
     private final SettingsService settingsService;
     private final Consumer<GameSettings> settingsApplier;
-    private final ScoreSystem scoreSystem = new ScoreSystem();
-    private final SpeedSystem speedSystem = new SpeedSystem();
+    private final GameProgression progression = new GameProgression();
 
     /** 게임 Pause와 별도로 관리하는 줄 삭제 연출 대기 상태. */
     private final Timer lineClearPauseTimer;
@@ -316,7 +314,7 @@ public class AppController {
         awaitingScoreName = false;
         lastRegisteredScore = null;
 
-        updateProgress(0);
+        applyProgress(progression.start(engine.state()));
         updateLoopInterval();
 
         activate(AppState.GAME, gameScreen::showScreen);
@@ -416,19 +414,7 @@ public class AppController {
         GameState before = engine.state();
         GameActionResult result = engine.apply(action);
 
-        boolean awardsScore = before.currentPiece() != null
-                && PieceRules.forPiece(before.currentPiece()).awardsScore();
-
-        long gained = awardsScore
-                ? (long) scoreSystem.onDrop(
-                        result.droppedRows(),
-                        interval < SpeedSystem.INITIAL_INTERVAL_MILLIS)
-                  + scoreSystem.onLineClear(
-                        result.clearedRows(),
-                        result.lineScoreMultiplier())
-                : 0;
-
-        updateProgress(Math.addExact(before.score(), gained));
+        applyProgress(progression.afterAction(before, engine.state(), result, interval));
 
         if (result.currentPhase() == GamePhase.PAUSED
                 && result.previousPhase() == GamePhase.RUNNING) {
@@ -502,23 +488,11 @@ public class AppController {
         }
     }
 
-    /** 점수는 앱이 계산하고 누적 생성·삭제 수는 엔진이 관리한다. */
-    private void updateProgress(long score) {
-        GameState current = engine.state();
-
-        engine.updateScoreAndLevel(
-                score,
-                speedSystem.level(
-                        current.spawnedPieces(),
-                        current.totalClearedRows()));
-
-        long nextInterval = speedSystem.gravityIntervalMillis(
-                current.spawnedPieces(),
-                current.totalClearedRows(),
-                engine.difficulty());
-
-        if (nextInterval != interval) {
-            interval = nextInterval;
+    /** 공통 계산 결과를 반영하고 1인 게임의 타이머 간격을 갱신한다. */
+    private void applyProgress(GameProgression.Progress progress) {
+        engine.updateScoreAndLevel(progress.score(), progress.level());
+        if (progress.intervalMillis() != interval) {
+            interval = progress.intervalMillis();
             updateLoopInterval();
         }
     }

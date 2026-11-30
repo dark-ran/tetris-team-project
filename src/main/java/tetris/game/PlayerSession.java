@@ -3,8 +3,7 @@ package tetris.game;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
-import tetris.rule.PieceRules;
-import tetris.rule.ScoreSystem;
+import tetris.rule.GameProgression;
 import tetris.rule.SpeedSystem;
 
 /**
@@ -16,8 +15,7 @@ import tetris.rule.SpeedSystem;
  */
 public final class PlayerSession {
     private final GameEngine engine;
-    private final ScoreSystem scoreSystem = new ScoreSystem();
-    private final SpeedSystem speedSystem = new SpeedSystem();
+    private final GameProgression progression = new GameProgression();
     private volatile Consumer<List<AttackLine>> attackListener;
     private BattleMode mode = BattleMode.NORMAL;
     private long interval = SpeedSystem.INITIAL_INTERVAL_MILLIS;
@@ -40,8 +38,7 @@ public final class PlayerSession {
     public synchronized void start(BattleMode mode, Difficulty difficulty) {
         this.mode = Objects.requireNonNull(mode, "대전 모드가 필요합니다.");
         engine.newGame(mode.gameMode(), Objects.requireNonNull(difficulty, "난이도가 필요합니다."));
-        interval = SpeedSystem.INITIAL_INTERVAL_MILLIS;
-        updateProgress(0);
+        applyProgress(progression.start(engine.state()));
     }
 
     /**
@@ -54,14 +51,7 @@ public final class PlayerSession {
         synchronized (this) {
             GameState before = engine.state();
             result = engine.apply(action);
-            boolean awardsScore = before.currentPiece() != null
-                    && PieceRules.forPiece(before.currentPiece()).awardsScore();
-            long gained = awardsScore
-                    ? (long) scoreSystem.onDrop(result.droppedRows(),
-                            interval < SpeedSystem.INITIAL_INTERVAL_MILLIS)
-                      + scoreSystem.onLineClear(result.clearedRows(), result.lineScoreMultiplier())
-                    : 0;
-            updateProgress(Math.addExact(before.score(), gained));
+            applyProgress(progression.afterAction(before, engine.state(), result, interval));
         }
         Consumer<List<AttackLine>> listener = attackListener;
         if (!result.attackLines().isEmpty() && listener != null) {
@@ -96,11 +86,8 @@ public final class PlayerSession {
         return mode;
     }
 
-    private void updateProgress(long score) {
-        GameState current = engine.state();
-        engine.updateScoreAndLevel(score,
-                speedSystem.level(current.spawnedPieces(), current.totalClearedRows()));
-        interval = speedSystem.gravityIntervalMillis(current.spawnedPieces(),
-                current.totalClearedRows(), engine.difficulty());
+    private void applyProgress(GameProgression.Progress progress) {
+        engine.updateScoreAndLevel(progress.score(), progress.level());
+        interval = progress.intervalMillis();
     }
 }

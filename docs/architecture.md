@@ -18,7 +18,7 @@ flowchart TD
   I --> J[파일 저장소]
 ```
 
-입력과 타이머는 Swing EDT에서 순서대로 처리한다. 엔진이 행동 결과를 반환하면 앱 제어가 점수·속도를 계산하고 화면을 갱신한다. 화면 상태는 AppState, 게임 진행은 GamePhase로 관리한다.
+1인 게임의 입력과 타이머는 Swing EDT에서 순서대로 처리한다. 대전의 PlayerSession은 플레이어별 잠금 안에서 엔진과 점수를 갱신한다. 엔진이 행동 결과를 반환하면 공통 GameProgression으로 점수·레벨·낙하 간격을 계산하고 각 제어기가 적용한다. 화면 갱신은 EDT에서 처리하며 화면 상태는 AppState, 게임 진행은 GamePhase로 관리한다.
 
 | 영역 | 책임 | 주요 코드 |
 |---|---|---|
@@ -26,6 +26,7 @@ flowchart TD
 | 블록 | 모양·회전·아이템 표시 위치, 난이도별 큐, 보상 종류 선택 | Tetromino, PieceQueue, ItemGenerator |
 | 엔진 | 이동·고정·삭제·새 블록·게임오버, 10줄 보상 | GameEngine, GameState, GameActionResult |
 | 규칙 | 이동 방식, SRS 회전 보정, 고정 효과, 점수 허용·소멸, 줄 삭제 배율 | PieceRules, PieceMovement, SrsRotation, LockEffect, LineClearBonus |
+| 진행 계산 | 행동 전 블록의 점수 허용·속도와 행동 후 누적 수로 점수·레벨·낙하 간격 계산 | GameProgression, ScoreSystem, SpeedSystem |
 | 앱 제어 | 입력·자동 낙하 연결, 점수·속도 적용, 화면·저장 흐름 | AppController, GameLoop |
 | 화면 | 보드·미리보기·아이템 문자·애니메이션, 메뉴·설정·기록 | ui 패키지 |
 | 저장 | 설정·점수 검증, 파일 호환, 원자적 교체와 재시도 | settings, scoreboard 패키지 |
@@ -73,5 +74,7 @@ PieceRules는 다음 네 가지를 조합한다.
 ## 설계에서 개선한 점과 남은 경계
 
 블록 종류만 전달하던 연결을 실제 모양·아이템 위치를 포함한 전달로 확장했다. 이동과 고정 효과를 분리하여 무게추·폭탄을 추가해도 기본 이동 코드를 복제하지 않도록 했다. 화면과 점수 저장도 같은 모드·난이도 정보를 사용한다.
+
+1인과 P1/P2 키 설정은 같은 키 입력 함수를 사용한다. 1인·로컬 대전·LAN 대전의 점수 합산과 레벨·낙하 간격 계산은 GameProgression을 공유한다. 계산 결과는 값으로 반환하며 타이머·화면·공격 리스너 제어는 각 모드가 담당한다. 변경 전후의 비교는 [키 설정 리팩토링](work-items/settings-key-refactor.md)과 [점수 계산 리팩토링](work-items/score-progress-refactor.md)에 기록한다.
 
 현재 줄 삭제 화면은 이전 상태와 새 상태를 비교해 삭제 전 장면을 복원한다. 새로운 복합 효과가 많아지면 엔진 결과에 삭제 행·효과 범위·연출 순서를 담은 사건 목록을 제공하는 편이 유지보수에 유리하다. 이는 다음 확장 시 검토할 개선이며 현재 게임의 동작은 [검증 결과](verification.md)에서 확인한다.

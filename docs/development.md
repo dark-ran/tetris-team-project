@@ -14,7 +14,7 @@ Java 21, Gradle Wrapper 8.14.4, Swing, JUnit 5, JaCoCo를 사용한다. Gradle�
 
 Windows에서는 `./gradlew` 대신 `.\gradlew.bat`을 사용한다. Windows 패키지는 `.\gradlew.bat packageWindows`로 생성한다.
 
-`build`는 단위 검사, 화면 없는 통합 검사, 미사용 import, 전체 줄 50%, 핵심 클래스별 70% 기준을 실행한다. 실제 창 검사는 GUI 환경에서, 성능 검사는 256MiB 힙으로 별도 실행한다. 머신별 시간이 달라지는 성능 검사는 일반 CI에 강제하지 않는다.
+`build`는 단위 검사, 화면 없는 통합 검사, 미사용 import, 전체 줄 70%, 핵심 클래스별 70% 기준을 실행한다. 실제 창 검사는 GUI 환경에서, 성능 검사는 256MiB 힙으로 별도 실행한다. 머신별 시간이 달라지는 성능 검사는 일반 CI에 강제하지 않는다.
 
 | 보고서 | 위치 |
 |---|---|

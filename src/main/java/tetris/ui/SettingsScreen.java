@@ -80,21 +80,10 @@ public class SettingsScreen extends JPanel {
         JPanel keyFields = ScreenSupport.transparentPanel(new GridLayout(0, 2, 18, 8));
         Map<String, String> names = Map.of("LEFT", "왼쪽", "RIGHT", "오른쪽", "DOWN", "아래로 한 칸", "ROTATE_CLOCKWISE", "시계방향 회전", "HARD_DROP", "즉시 낙하", "QUIT", "프로그램 종료");
         String[] actions = {"LEFT", "RIGHT", "DOWN", "ROTATE_CLOCKWISE", "HARD_DROP", "QUIT"};
-        int[] defaults = {KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT, KeyEvent.VK_DOWN, KeyEvent.VK_UP, KeyEvent.VK_SPACE, KeyEvent.VK_Q};
-        for (int i = 0; i < actions.length; i++) {
-            String action = actions[i]; keys.put(action, defaults[i]);
-            boolean[] capturing = {false};
-            JButton key = ScreenSupport.button(SwingKeyBindings.keyText(defaults[i]), () -> { capturing[0] = true; feedback.setText("지정할 키를 누르세요. Esc는 사용할 수 없습니다."); });
-            key.addKeyListener(new KeyAdapter() {
-                @Override public void keyPressed(KeyEvent event) {
-                    if (!capturing[0]) return;
-                    capturing[0] = false;
-                    event.consume();
-                    if (event.getKeyCode() == KeyEvent.VK_ESCAPE) { feedback.setText("Esc는 게임 메뉴 전용 키입니다."); return; }
-                    keys.put(action, event.getKeyCode()); key.setText(SwingKeyBindings.keyText(event.getKeyCode())); feedback.setText("저장하면 새 조작 키가 적용됩니다.");
-                }
-            });
-            keyButtons.put(action, key); keyFields.add(new JLabel(names.get(action))); keyFields.add(key);
+        for (String action : actions) {
+            keys.put(action, GameSettings.DEFAULT_KEY_BINDINGS.get(action));
+            keyFields.add(new JLabel(names.get(action)));
+            keyFields.add(createKeyButton(action, keys, keyButtons));
         }
 
         // 대전 모드 P1/P2 키 설정 영역
@@ -105,8 +94,8 @@ public class SettingsScreen extends JPanel {
 
         for (String action : GameSettings.DEFAULT_P1_KEY_BINDINGS.keySet()) {
             battleFields.add(new JLabel(names.get(action)));
-            battleFields.add(createBattleKeyButton(action, p1Keys, p1KeyButtons));
-            battleFields.add(createBattleKeyButton(action, p2Keys, p2KeyButtons));
+            battleFields.add(createKeyButton(action, p1Keys, p1KeyButtons));
+            battleFields.add(createKeyButton(action, p2Keys, p2KeyButtons));
         }
 
         JPanel battleSettings = ScreenSupport.transparentPanel(new BorderLayout(0, 8));
@@ -140,8 +129,8 @@ public class SettingsScreen extends JPanel {
         refreshPreviews();
     }
 
-    // 대전 모드 키 설정 버튼 생성
-    private JButton createBattleKeyButton(String action, Map<String, Integer> bindings,
+    /** 1인·P1·P2 설정이 같은 키 입력과 취소 규칙을 사용한다. */
+    private JButton createKeyButton(String action, Map<String, Integer> bindings,
             Map<String, JButton> buttons) {
         boolean[] capturing = {false};
         JButton key = ScreenSupport.button(SwingKeyBindings.keyText(bindings.get(action)), () -> {
@@ -157,8 +146,11 @@ public class SettingsScreen extends JPanel {
                 capturing[0] = false;
                 event.consume();
 
-                if (event.getKeyCode() == KeyEvent.VK_ESCAPE
-                        || event.getKeyCode() == KeyEvent.VK_UNDEFINED) {
+                if (event.getKeyCode() == KeyEvent.VK_ESCAPE) {
+                    feedback.setText("Esc는 게임 메뉴 전용 키입니다.");
+                    return;
+                }
+                if (event.getKeyCode() == KeyEvent.VK_UNDEFINED) {
                     feedback.setText("사용할 수 없는 키입니다.");
                     return;
                 }
