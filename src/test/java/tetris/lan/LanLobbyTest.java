@@ -29,9 +29,12 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import tetris.app.AppController;
 import tetris.app.AppState;
 import tetris.game.BattleMode;
+import tetris.game.CenteredPieceSpawnPolicy;
 import tetris.game.GameAction;
 import tetris.game.GameEngine;
 import tetris.game.PieceSpawnPolicy;
@@ -53,6 +56,84 @@ class LanLobbyTest {
     @TempDir Path directory;
 
     private record Peer(AppController app, LanLobby lobby) { }
+
+    @ParameterizedTest
+    @EnumSource(BattleMode.class)
+    void rotationsAndKicksFromBothPeersReachBothScreensInEveryMode(BattleMode mode) throws Exception {
+        Peer host = onEdt(() -> openLobby("rotation-host", 0));
+        Peer guest = null;
+        try {
+            var field = LanLobby.class.getDeclaredField("players");
+            field.setAccessible(true);
+            PlayerSession[] players = (PlayerSession[]) field.get(host.lobby);
+            for (int i = 0; i < players.length; i++) {
+                players[i] = new PlayerSession(new GameEngine(
+                        () -> PieceQueue.generatedBy(() -> new Tetromino(PieceType.I), 1),
+                        new CenteredPieceSpawnPolicy()));
+            }
+            onEdt(() -> {
+                component(host.lobby, JComboBox.class).setSelectedItem("127.0.0.1");
+                button(host.lobby, "서버 열기").doClick(0);
+                return null;
+            });
+            await(() -> text(host.lobby).contains("서버 대기 중"));
+            int port = onEdt(() -> {
+                String label = text(host.lobby);
+                return Integer.parseInt(label.substring(label.lastIndexOf("TCP ") + 4).trim());
+            });
+            Peer client = onEdt(() -> openLobby("rotation-guest", port));
+            guest = client;
+            connect(client, "127.0.0.1");
+            await(() -> isGameStartAvailable(client));
+            onEdt(() -> { button(host.lobby, mode.toString()).doClick(0); return null; });
+            await(() -> selectedMode(client, mode));
+            startBoth(host, client);
+            onEdt(() -> {
+                for (Peer peer : new Peer[] {host, client}) {
+                    battleKey(peer, KeyEvent.VK_UP);
+                    for (int i = 0; i < 4; i++) battleKey(peer, KeyEvent.VK_RIGHT);
+                    battleKey(peer, KeyEvent.VK_UP);
+                }
+                return null;
+            });
+            await(() -> kickedI(boardSnapshot(host, "나 보드"))
+                    && kickedI(boardSnapshot(host, "상대 보드"))
+                    && kickedI(boardSnapshot(client, "나 보드"))
+                    && kickedI(boardSnapshot(client, "상대 보드")));
+            onEdt(() -> {
+                for (Peer peer : new Peer[] {host, client}) {
+                    for (String name : new String[] {"나 보드", "상대 보드"}) {
+                        PlayerSnapshot snapshot = boardSnapshot(peer, name);
+                        assertEquals(mode, snapshot.mode());
+                        assertEquals(2, snapshot.currentPiece().cells()[0][0]);
+                        assertTrue(snapshot.currentPiece().row() >= 0);
+                        assertTrue(snapshot.currentPiece().itemCells().length == 4);
+                    }
+                }
+                return null;
+            });
+        } finally {
+            Peer client = guest;
+            onEdt(() -> {
+                host.lobby.close(); host.app.exit();
+                if (client != null) { client.lobby.close(); client.app.exit(); }
+                return null;
+            });
+        }
+    }
+
+    private static boolean kickedI(PlayerSnapshot snapshot) {
+        return snapshot != null && snapshot.currentPiece() != null
+                && snapshot.currentPiece().column() == 6
+                && snapshot.currentPiece().cells()[0][0] == 2;
+    }
+
+    private static void battleKey(Peer peer, int code) {
+        var screen = peer.app.battleScreen();
+        Object name = screen.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .get(KeyStroke.getKeyStroke(code, 0));
+        screen.getActionMap().get(name).actionPerformed(new ActionEvent(screen, 0, "rotation"));
+    }
 
     @Test
     void connectsStartsAfterBothReadyAndReplaysThenDetectsDisconnect() throws Exception {

@@ -10,14 +10,23 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import tetris.game.BattleMode;
 import tetris.game.Difficulty;
 import tetris.game.GameAction;
 import tetris.game.PlayerSession;
+import tetris.game.GameEngine;
+import tetris.game.CenteredPieceSpawnPolicy;
+import tetris.piece.PieceQueue;
+import tetris.piece.PieceType;
+import tetris.piece.Tetromino;
 
 @DisplayName("대전 플레이어별 게임 스레드")
 class PlayerGameThreadTest {
@@ -215,5 +224,53 @@ class PlayerGameThreadTest {
         PlayerSession started = new PlayerSession();
         started.start(BattleMode.NORMAL, Difficulty.NORMAL);
         return started;
+    }
+
+    @ParameterizedTest
+    @MethodSource("battleModesAndDifficulties")
+    void bothPlayerThreadsApplySpawnRotationAndWallKicksInEveryBattleMode(
+            BattleMode mode, Difficulty difficulty) throws Exception {
+        PlayerSession first = straightSession(mode, difficulty);
+        PlayerSession second = straightSession(mode, difficulty);
+        PlayerGameThread one = new PlayerGameThread(first, () -> {});
+        PlayerGameThread two = new PlayerGameThread(second, () -> {});
+        try {
+            one.start();
+            two.start();
+            for (PlayerGameThread worker : new PlayerGameThread[] {one, two}) {
+                worker.submit(GameAction.ROTATE_CLOCKWISE);
+                for (int i = 0; i < 4; i++) worker.submit(GameAction.RIGHT);
+                worker.submit(GameAction.ROTATE_CLOCKWISE);
+            }
+            waitUntil(() -> first.snapshot().currentPiece().column() == 6
+                    && first.snapshot().currentPiece().cells()[0][0] == 2
+                    && second.snapshot().currentPiece().column() == 6
+                    && second.snapshot().currentPiece().cells()[0][0] == 2);
+            one.pause();
+            two.pause();
+            for (PlayerSession player : new PlayerSession[] {first, second}) {
+                var snapshot = player.snapshot();
+                assertEquals(mode, snapshot.mode());
+                assertEquals(2, snapshot.currentPiece().cells()[0][0]);
+                assertTrue(snapshot.currentPiece().row() >= 0);
+                assertArrayEquals(new int[20][10], snapshot.boardCells());
+            }
+        } finally {
+            one.stop();
+            two.stop();
+        }
+    }
+
+    static Stream<Arguments> battleModesAndDifficulties() {
+        return Stream.of(BattleMode.values()).flatMap(mode -> Stream.of(Difficulty.values())
+                .map(difficulty -> Arguments.of(mode, difficulty)));
+    }
+
+    private static PlayerSession straightSession(BattleMode mode, Difficulty difficulty) {
+        PlayerSession player = new PlayerSession(new GameEngine(
+                () -> PieceQueue.generatedBy(() -> new Tetromino(PieceType.I), 1),
+                new CenteredPieceSpawnPolicy()));
+        player.start(mode, difficulty);
+        return player;
     }
 }
