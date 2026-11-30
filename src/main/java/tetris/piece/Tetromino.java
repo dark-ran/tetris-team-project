@@ -12,6 +12,7 @@ import java.util.Objects;
 public final class Tetromino {
     private final PieceType type;
     private final int rotationSize;
+    private final int rotationState;
     private final int[][] occupiedCells;
     private final ItemType itemType;
     private final int itemRow;
@@ -20,6 +21,7 @@ public final class Tetromino {
     /** 지정한 종류의 초기 모양을 생성한다. */
     public Tetromino(PieceType type) {
         this.type = Objects.requireNonNull(type, "블록 종류가 필요합니다.");
+        rotationState = 0;
         rotationSize = switch (type) {
             case I -> 4;
             case O -> 2;
@@ -42,8 +44,14 @@ public final class Tetromino {
 
     private Tetromino(PieceType type, int rotationSize, int[][] occupiedCells,
             ItemType itemType, int itemRow, int itemColumn) {
+        this(type, rotationSize, occupiedCells, itemType, itemRow, itemColumn, 0);
+    }
+
+    private Tetromino(PieceType type, int rotationSize, int[][] occupiedCells,
+            ItemType itemType, int itemRow, int itemColumn, int rotationState) {
         this.type = Objects.requireNonNull(type);
         this.rotationSize = rotationSize;
+        this.rotationState = rotationState;
         this.occupiedCells = new int[occupiedCells.length][];
         for (int index = 0; index < occupiedCells.length; index++) {
             this.occupiedCells[index] = occupiedCells[index].clone();
@@ -71,7 +79,7 @@ public final class Tetromino {
             throw new IllegalArgumentException("아이템 종류와 블록 안의 칸 번호가 필요합니다.");
         }
         int[] cell = occupiedCells[cellIndex];
-        return new Tetromino(type, rotationSize, occupiedCells, itemType, cell[0], cell[1]);
+        return new Tetromino(type, rotationSize, occupiedCells, itemType, cell[0], cell[1], rotationState);
     }
 
     /** 일반 블록의 모든 칸에 같은 아이템을 붙인다. 모양과 회전 방향은 유지한다. */
@@ -80,7 +88,7 @@ public final class Tetromino {
         if (!itemType.marksAllCells() || itemType.isStandalone() || this.itemType != ItemType.NONE) {
             throw new IllegalArgumentException("일반 블록 전체에 붙일 아이템이 필요합니다.");
         }
-        return new Tetromino(type, rotationSize, occupiedCells, itemType, -1, -1);
+        return new Tetromino(type, rotationSize, occupiedCells, itemType, -1, -1, rotationState);
     }
 
     /** 폭 4칸의 무게추. 위쪽 두 칸과 아래쪽 네 칸을 W로 표시한다. */
@@ -118,6 +126,8 @@ public final class Tetromino {
 
     public PieceType type() { return type; }
     public int rotationSize() { return rotationSize; }
+    /** SRS 방향. 생성 방향부터 시계방향으로 0, 1(R), 2, 3(L)이다. */
+    public int rotationState() { return rotationState; }
 
     /** 차지하는 칸을 행·열 순서로 반환한다. */
     public int[][] cells() {
@@ -139,6 +149,7 @@ public final class Tetromino {
                 .thenComparingInt(cell -> cell[1]));
         boolean marked = itemRow >= 0;
         return new Tetromino(type, rotationSize, rotatedCells, itemType,
-                marked ? itemColumn : -1, marked ? rotationSize - 1 - itemRow : -1);
+                marked ? itemColumn : -1, marked ? rotationSize - 1 - itemRow : -1,
+                (rotationState + 1) % 4);
     }
 }

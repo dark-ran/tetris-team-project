@@ -226,20 +226,17 @@ class GameEngineTest {
     }
 
     @Test
-    @DisplayName("첫 행의 I 회전은 경계로 거부하고 한 칸 하강 후에는 허용")
-    void straightPieceCanRotateAfterDescendingFromTheFirstRow() {
+    @DisplayName("첫 행에서 생성된 I도 위쪽 경계만 보정해 즉시 회전")
+    void straightPieceCanRotateImmediatelyAfterSpawning() {
         GameEngine engine = engine(PieceType.I);
         engine.newGame();
         int[][] original = engine.state().currentPiece().cells();
 
-        assertUnchanged(engine.apply(GameAction.ROTATE_CLOCKWISE), GamePhase.RUNNING);
-        assertEquals(-1, engine.state().currentRow());
-        assertArrayEquals(original, engine.state().currentPiece().cells());
-
-        assertEquals(1, engine.apply(GameAction.DOWN).droppedRows());
         assertTrue(engine.apply(GameAction.ROTATE_CLOCKWISE).changed());
         GameState state = engine.state();
         assertEquals(0, state.currentRow());
+        assertEquals(3, state.currentColumn());
+        assertFalse(Arrays.deepEquals(original, state.currentPiece().cells()));
         assertTrue(state.board().canPlace(state.currentPiece(), state.currentRow(), state.currentColumn()));
     }
 
@@ -290,28 +287,32 @@ class GameEngineTest {
     }
 
     @Test
-    @DisplayName("벽과 바닥을 넘는 회전은 원래 모양을 유지")
-    void rotationCannotCrossTheWallOrFloor() {
+    @DisplayName("벽과 바닥에 걸리는 회전은 SRS 보정 후 보드 안에서 성공")
+    void rotationKicksAwayFromTheWallOrFloor() {
         GameEngine engine = engine(PieceType.I);
         engine.newGame();
         assertEquals(1, engine.apply(GameAction.DOWN).droppedRows());
         assertTrue(engine.apply(GameAction.ROTATE_CLOCKWISE).changed());
         moveToColumn(engine, 7);
-        int[][] original = engine.state().currentPiece().cells();
-        assertUnchanged(engine.apply(GameAction.ROTATE_CLOCKWISE), GamePhase.RUNNING);
-        assertArrayEquals(original, engine.state().currentPiece().cells());
+        assertTrue(engine.apply(GameAction.ROTATE_CLOCKWISE).changed());
+        assertEquals(6, engine.state().currentColumn());
+        assertTrue(engine.state().board().canPlace(engine.state().currentPiece(),
+                engine.state().currentRow(), engine.state().currentColumn()));
         engine = engine(PieceType.T);
         engine.newGame();
         for (int count = 0; count < 18; count++) {
             engine.apply(GameAction.DOWN);
         }
-        assertUnchanged(engine.apply(GameAction.ROTATE_CLOCKWISE), GamePhase.RUNNING);
-        assertEquals(18, engine.state().currentRow());
+        assertTrue(engine.apply(GameAction.ROTATE_CLOCKWISE).changed());
+        assertEquals(17, engine.state().currentRow());
+        assertEquals(2, engine.state().currentColumn());
+        assertTrue(engine.state().board().canPlace(engine.state().currentPiece(),
+                engine.state().currentRow(), engine.state().currentColumn()));
     }
 
     @Test
-    @DisplayName("고정된 블록을 통과하는 회전을 거부")
-    void rotationCannotCrossFixedPieces() {
+    @DisplayName("고정된 블록 옆의 빈 위치로만 회전을 보정하고 보드는 유지")
+    void rotationKicksAroundFixedPiecesWithoutChangingTheBoard() {
         GameEngine engine = engine(PieceType.O, PieceType.O, PieceType.O, PieceType.O,
                 PieceType.O, PieceType.O, PieceType.O, PieceType.O, PieceType.O, PieceType.T);
         engine.newGame();
@@ -319,7 +320,13 @@ class GameEngineTest {
             engine.apply(GameAction.HARD_DROP);
         }
         assertEquals(PieceType.T, engine.state().currentPiece().type());
-        assertUnchanged(engine.apply(GameAction.ROTATE_CLOCKWISE), GamePhase.RUNNING);
+        int[][] before = engine.state().board().snapshot();
+        assertTrue(engine.apply(GameAction.ROTATE_CLOCKWISE).changed());
+        assertEquals(0, engine.state().currentRow());
+        assertEquals(2, engine.state().currentColumn());
+        assertArrayEquals(before, engine.state().board().snapshot());
+        assertTrue(engine.state().board().canPlace(engine.state().currentPiece(),
+                engine.state().currentRow(), engine.state().currentColumn()));
     }
 
     @Test
