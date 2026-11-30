@@ -25,7 +25,7 @@ flowchart TD
 | 보드 | 충돌, 고정 칸·아이템 속성, 행·영역 삭제, 상태 사본 | Board |
 | 블록 | 모양·회전·아이템 표시 위치, 난이도별 큐, 보상 종류 선택 | Tetromino, PieceQueue, ItemGenerator |
 | 엔진 | 이동·고정·삭제·새 블록·게임오버, 10줄 보상 | GameEngine, GameState, GameActionResult |
-| 규칙 | 이동 방식, 고정 효과, 점수 허용·소멸, 줄 삭제 배율 | PieceRules, PieceMovement, LockEffect, LineClearBonus |
+| 규칙 | 이동 방식, SRS 회전 보정, 고정 효과, 점수 허용·소멸, 줄 삭제 배율 | PieceRules, PieceMovement, SrsRotation, LockEffect, LineClearBonus |
 | 앱 제어 | 입력·자동 낙하 연결, 점수·속도 적용, 화면·저장 흐름 | AppController, GameLoop |
 | 화면 | 보드·미리보기·아이템 문자·애니메이션, 메뉴·설정·기록 | ui 패키지 |
 | 저장 | 설정·점수 검증, 파일 호환, 원자적 교체와 재시도 | settings, scoreboard 패키지 |
@@ -45,7 +45,9 @@ PieceRules는 다음 네 가지를 조합한다.
 - awardsScore: 낙하와 삭제에 점수를 부여할지.
 - leavesPieceOnBoard: 고정 칸으로 남길지.
 
-일반·G·1은 기본 이동을 공유한다. L은 기본 이동에 지정 행 삭제 효과를 붙인다. W는 아래 칸을 제거하는 이동과 점수 없는 소멸을 사용한다. B는 회전을 막는 이동과 영역 삭제 효과를 사용한다. 엔진에 아이템별 switch를 추가하지 않고 등록한 규칙을 호출한다.
+일반·G·1은 기본 이동을 공유한다. L은 기본 이동에 지정 행 삭제 효과를 붙인다. W는 아래 칸을 제거하며 내려가 바닥에 고정되고 낙하·파괴 점수를 주지 않는다. B는 회전을 막는 이동과 영역 삭제 효과를 사용한다. 엔진에 아이템별 switch를 추가하지 않고 등록한 규칙을 호출한다.
+
+회전 가능한 블록은 `SrsRotation`이 현재 방향에 맞는 후보를 검사한다. `Tetromino`가 방향과 아이템 표시 위치를 함께 유지하므로 L·G에도 같은 보정을 적용한다. 일반·아이템·두 플레이어 스레드·LAN 서버는 동일한 `GameEngine`을 사용한다.
 
 ## 고정과 보상 처리 순서
 

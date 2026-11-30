@@ -13,6 +13,7 @@ import tetris.game.CenteredPieceSpawnPolicy;
 import tetris.game.GameAction;
 import tetris.game.GameEngine;
 import tetris.game.GameMode;
+import tetris.game.WeightCompletionSupport;
 import tetris.loop.GameLoop;
 import tetris.piece.ItemType;
 import tetris.piece.PieceQueue;
@@ -48,10 +49,15 @@ class WeightItemConnectionTest {
                 assertEquals(18, engine.state().score());
                 assertTrue(++steps <= 20);
             }
-            assertArrayEquals(new int[20][10], engine.state().board().snapshot());
+            for (int[] cell : weight.cells()) {
+                assertEquals(PieceType.I.cellValue(),
+                        engine.state().board().snapshot()[18 + cell[0]][3 + cell[1]]);
+                assertEquals(ItemType.WEIGHT,
+                        engine.state().board().itemAt(18 + cell[0], 3 + cell[1]));
+            }
             assertEquals(0, engine.state().totalClearedRows());
             app.handleAction(GameAction.HARD_DROP);
-            assertEquals(37, engine.state().score());
+            assertEquals(35, engine.state().score(), "다음 I는 남아 있는 W 위에서 멈추고 17칸 낙하 점수를 받는다.");
             app.exit();
         });
     }
@@ -99,6 +105,30 @@ class WeightItemConnectionTest {
         GameLoop loop = new GameLoop() { @Override public void start() { } };
         return new AppController(() -> {}, engine, loop, null, null,
                 new ScoreBoardService(new ScoreRepository(directory.resolve("scores"))), null, null);
+    }
+
+    @ParameterizedTest @EnumSource(value = GameAction.class, names = {"TICK", "DOWN", "HARD_DROP"})
+    void completedWeightRowIsRemovedAndRenderedWithoutDelayingUntilAnotherPiece(GameAction action)
+            throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            GameEngine engine = WeightCompletionSupport.engine(0, true);
+            AppController app = app(engine);
+            try {
+                app.startGame(GameMode.ITEM);
+                for (int column : WeightCompletionSupport.columns(0, true)) {
+                    moveToColumn(app, engine, column);
+                    app.handleAction(GameAction.HARD_DROP);
+                }
+                Tetromino weight = engine.state().currentPiece();
+                long score = engine.state().score();
+                do { app.handleAction(action); } while (engine.state().currentPiece() == weight);
+                assertEquals(1, engine.state().totalClearedRows());
+                assertEquals(score, engine.state().score());
+                assertTrue(engine.state().board().fullRows().isEmpty());
+                assertEquals(ItemType.WEIGHT, engine.state().board().itemAt(19, 4));
+                assertEquals(ItemType.WEIGHT, engine.state().board().itemAt(19, 5));
+            } finally { app.exit(); }
+        });
     }
 
     private static void moveToColumn(AppController app, GameEngine engine, int column) {

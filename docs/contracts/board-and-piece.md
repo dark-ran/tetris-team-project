@@ -97,6 +97,7 @@ assert Board.EMPTY_CELL == 0;
 |---|---|
 | `type()` | 블록 종류. 회전해도 유지 |
 | `rotationSize()` | 회전 기준 정사각형의 한 변 크기 |
+| `rotationState()` | 생성 방향부터 시계방향으로 0, 1(R), 2, 3(L). 아이템 부착 후에도 유지 |
 | `cells()` | `[행, 열]` 네 쌍의 독립된 배열 사본 |
 | `rotateClockwise()` | 시계방향 90도 회전한 새 블록 |
 

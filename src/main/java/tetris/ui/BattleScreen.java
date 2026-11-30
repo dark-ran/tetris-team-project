@@ -65,6 +65,9 @@ public class BattleScreen extends JPanel {
         add(header(), BorderLayout.NORTH);
 
         JPanel players = ScreenSupport.transparentPanel(new GridLayout(1, 2, 24, 0));
+        // 메뉴가 이 패널을 캡처해 흐린 배경으로 쓰므로, 두 판 사이 빈칸도 배경색으로 칠한다.
+        players.setOpaque(true);
+        players.setBackground(AppTheme.BACKGROUND);
         players.add(framed(left));
         players.add(framed(right));
         menu = new GameMenuOverlay(players);
@@ -82,6 +85,9 @@ public class BattleScreen extends JPanel {
         stage.add(result, JLayeredPane.MODAL_LAYER);
         add(stage, BorderLayout.CENTER);
 
+        // 번들 글꼴의 보통 굵기는 ← → 를 작은 점처럼 그리므로 조작 안내는 굵은 글꼴로 쓴다.
+        leftGuide.setFont(AppTheme.font(Font.BOLD, 14f));
+        rightGuide.setFont(AppTheme.font(Font.BOLD, 14f));
         JPanel guides = ScreenSupport.transparentPanel(new GridLayout(1, 2, 24, 0));
         guides.add(leftGuide);
         guides.add(rightGuide);
@@ -171,8 +177,10 @@ public class BattleScreen extends JPanel {
      */
     public void bindKey(int keyCode, Runnable onPress, Runnable onRelease) {
         Objects.requireNonNull(onPress);
-        bind(KeyStroke.getKeyStroke(keyCode, 0, false), onPress);
-        if (onRelease != null) bind(KeyStroke.getKeyStroke(keyCode, 0, true), onRelease);
+        for (KeyStroke stroke : SwingKeyBindings.gameplayStrokes(keyCode, false)) bind(stroke, onPress);
+        if (onRelease != null) {
+            for (KeyStroke stroke : SwingKeyBindings.gameplayStrokes(keyCode, true)) bind(stroke, onRelease);
+        }
     }
 
     public void setMenuActions(Runnable resume, Runnable settings, Runnable startMenu, Runnable exit) {
@@ -266,6 +274,7 @@ public class BattleScreen extends JPanel {
     String resultHeading() { return result.heading.getText(); }
     String resultDetail() { return result.detail.getText(); }
     List<JButton> resultButtons() { return result.buttons(); }
+    boolean isResultFocusPending() { return result.isFocusPending(); }
 
     /** 대전 화면 위에 반투명하게 겹치는 결과 패널. */
     private static final class ResultOverlay extends JPanel {
@@ -312,7 +321,32 @@ public class BattleScreen extends JPanel {
             setVisible(true);
             revalidate();
             repaint();
-            SwingKeyBindings.focus(first);
+            // 경기 끝 순간 P2가 바로 내리기로 누른 Enter가 결과 버튼을 누르지 않도록
+            // 잠시 뒤에 버튼으로 포커스를 옮긴다. 마우스 클릭은 바로 된다.
+            focusLater.stop();
+            focusTarget = first;
+            focusLater.restart();
+        }
+
+        static final int FOCUS_DELAY_MILLIS = 700;
+        private JButton focusTarget;
+        private final javax.swing.Timer focusLater = createFocusTimer();
+
+        private javax.swing.Timer createFocusTimer() {
+            javax.swing.Timer timer = new javax.swing.Timer(FOCUS_DELAY_MILLIS, event -> {
+                if (isVisible() && focusTarget != null) SwingKeyBindings.focus(focusTarget);
+            });
+            timer.setRepeats(false);
+            return timer;
+        }
+
+        boolean isFocusPending() {
+            return focusLater.isRunning();
+        }
+
+        @Override public void setVisible(boolean visible) {
+            super.setVisible(visible);
+            if (!visible && focusLater != null) focusLater.stop();
         }
 
         List<JButton> buttons() {

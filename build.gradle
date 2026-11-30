@@ -50,7 +50,7 @@ jacocoTestReport {
     }
 }
 
-// Req2 중간평가: 직접 작성한 전체 실행 코드의 줄 커버리지 50% 이상.
+// Req3 최종평가: 직접 작성한 전체 실행 코드의 줄 커버리지 70% 이상.
 // UI와 Main도 포함하며, 기존 핵심 클래스별 70% 검사와 함께 실행한다.
 jacocoTestCoverageVerification {
     dependsOn test
@@ -59,7 +59,7 @@ jacocoTestCoverageVerification {
             limit {
                 counter = 'LINE'
                 value = 'COVEREDRATIO'
-                minimum = 0.50
+                minimum = 0.70
             }
         }
     }

@@ -6,7 +6,11 @@ import java.awt.event.WindowEvent;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import tetris.app.AppController;
+import tetris.app.BattleController;
+import tetris.game.GameEngine;
 import tetris.lan.LanLobby;
+import tetris.scoreboard.ScoreBoardService;
+import tetris.settings.SettingsService;
 import tetris.ui.AppTheme;
 
 /** Swing 창의 생성과 종료를 연결하는 진입점. */
@@ -15,14 +19,19 @@ public class Main {
         AppTheme.install();
         SwingUtilities.invokeLater(() -> {
             JFrame window = new JFrame("Tetris");
-            AppController app = new AppController(window::dispose);
+            SettingsService settingsService = new SettingsService();
+            AppController app = new AppController(window::dispose,
+                    new GameEngine(), null, null, null,
+                    new ScoreBoardService(), settingsService, null);
             LanLobby lobby = new LanLobby(app);
             app.setP2PLobby(lobby, lobby::showLobby);
+            BattleController battleController = new BattleController(app, settingsService);
             window.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
             window.addWindowListener(new WindowAdapter() {
                 @Override
                 public void windowClosing(WindowEvent event) {
                     lobby.close();
+                    battleController.stop();
                     app.exit();
                 }
             });

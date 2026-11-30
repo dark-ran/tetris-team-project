@@ -138,9 +138,12 @@ class GoldenItemConnectionTest {
     @ParameterizedTest @EnumSource(value = ItemType.class, names = {"WEIGHT", "BOMB"})
     void destructionItemsEraseGoldenMetadataWithoutBonusOrLaterGhostBonus(ItemType type) throws Exception {
         SwingUtilities.invokeAndWait(() -> {
-            GameEngine engine = sequence(golden(PieceType.O),
-                    type == ItemType.WEIGHT ? Tetromino.weight() : Tetromino.bomb(),
-                    plain(PieceType.I), plain(PieceType.I), plain(PieceType.O));
+            GameEngine engine = type == ItemType.WEIGHT
+                    ? sequence(golden(PieceType.O), Tetromino.weight(),
+                            Tetromino.singleCell(), Tetromino.singleCell(), Tetromino.singleCell(),
+                            Tetromino.singleCell(), Tetromino.singleCell(), Tetromino.singleCell())
+                    : sequence(golden(PieceType.O), Tetromino.bomb(),
+                            plain(PieceType.I), plain(PieceType.I), plain(PieceType.O));
             AppController app = app(engine);
             app.startGame(GameMode.ITEM);
             app.handleAction(GameAction.HARD_DROP);
@@ -148,10 +151,14 @@ class GoldenItemConnectionTest {
             app.handleAction(GameAction.HARD_DROP);
             assertEquals(18, engine.state().score());
             assertEquals(0, engine.state().totalClearedRows());
-            assertArrayEquals(new int[20][10], engine.state().board().snapshot());
+            assertEquals(type == ItemType.WEIGHT ? 6 : 0,
+                    java.util.Arrays.stream(engine.state().board().snapshot())
+                            .flatMapToInt(java.util.Arrays::stream).filter(value -> value != 0).count());
             assertNoGoldenCells(engine.state().board());
-            for (int column : new int[] {0, 4, 8}) dropAt(app, engine, column);
-            assertEquals(174, engine.state().score(), "황금 정보가 지워진 자리의 일반 줄은 100점이다.");
+            int[] columns = type == ItemType.WEIGHT ? new int[] {0, 1, 2, 7, 8, 9} : new int[] {0, 4, 8};
+            for (int column : columns) dropAt(app, engine, column);
+            assertEquals(type == ItemType.WEIGHT ? 232 : 174, engine.state().score(),
+                    "황금 정보가 지워진 자리의 일반 줄은 100점이다.");
             assertEquals(1, engine.state().totalClearedRows());
             app.exit();
         });

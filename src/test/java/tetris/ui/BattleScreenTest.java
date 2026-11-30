@@ -101,6 +101,66 @@ class BattleScreenTest {
     }
 
     @Test
+    @DisplayName("일시정지 메뉴의 흐린 배경에 두 판 사이 검은 띠가 생기지 않는다")
+    void pauseMenuBackdropHasNoBlackGap() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            BattleScreen screen = new BattleScreen();
+            screen.setSize(884, 700);
+            layout(screen);
+            screen.showMenu();
+            layout(screen);
+            BufferedImage image = new BufferedImage(884, 700, BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = image.createGraphics();
+            try { screen.paint(graphics); } finally { graphics.dispose(); }
+            // 두 판 사이 가운데, 메뉴 상자보다 위쪽 지점
+            int gap = image.getRGB(884 / 2, 120) & 0xFFFFFF;
+            assertTrue(gap != 0, "두 판 사이가 검게 칠해졌습니다.");
+        });
+    }
+
+    @Test
+    @DisplayName("조작 안내는 화살표가 제대로 그려지는 굵은 글꼴로 쓴다")
+    void controlsGuideUsesBoldFont() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            BattleScreen screen = new BattleScreen();
+            screen.setControlsGuide("←/→ 이동", "A/D 이동");
+            List<javax.swing.JLabel> guides = java.util.stream.Stream.of(screen.getComponents())
+                    .flatMap(BattleScreenTest::tree)
+                    .filter(javax.swing.JLabel.class::isInstance).map(javax.swing.JLabel.class::cast)
+                    .filter(label -> label.getText().endsWith("이동")).toList();
+            assertEquals(2, guides.size());
+            guides.forEach(label -> assertTrue(label.getFont().isBold()));
+        });
+    }
+
+    @Test
+    @DisplayName("결과 화면은 잠시 뒤 버튼에 포커스를 줘 경기 끝의 Enter가 버튼을 누르지 않는다")
+    void resultFocusIsDelayed() throws Exception {
+        AtomicReference<BattleScreen> screen = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            screen.set(new BattleScreen());
+            screen.get().showResult(BattleOutcome.DRAW, "다시 하기", () -> { }, null, null);
+            assertTrue(screen.get().isResultFocusPending());
+        });
+        Thread.sleep(900);
+        SwingUtilities.invokeAndWait(() -> {
+            assertFalse(screen.get().isResultFocusPending());
+            screen.get().showResult(BattleOutcome.DRAW, "다시 하기", () -> { }, null, null);
+            screen.get().hideResult();
+            assertFalse(screen.get().isResultFocusPending());
+        });
+    }
+
+    private static java.util.stream.Stream<Component> tree(Component component) {
+        java.util.stream.Stream<Component> self = java.util.stream.Stream.of(component);
+        if (component instanceof Container container) {
+            return java.util.stream.Stream.concat(self,
+                    java.util.stream.Stream.of(container.getComponents()).flatMap(BattleScreenTest::tree));
+        }
+        return self;
+    }
+
+    @Test
     @DisplayName("가장 작은 창 크기에서도 두 보드가 잘리지 않는다")
     void boardsFitInTheSmallestWindow() throws Exception {
         SwingUtilities.invokeAndWait(() -> {

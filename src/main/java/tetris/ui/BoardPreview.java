@@ -99,6 +99,9 @@ final class BoardPreview extends JPanel {
         PieceRules rules = PieceRules.forPiece(piece);
 
         // 실제 게임 엔진과 같은 방식으로 삭제 직전 상태를 만든다.
+        for (int row = oldState.currentRow() + 1; row <= landingRow; row++) {
+            rules.movement().afterDescent(beforeClearBoard, piece, row, column);
+        }
         if (rules.leavesPieceOnBoard()) {
             beforeClearBoard.lock(piece, landingRow, column);
         }

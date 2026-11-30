@@ -26,6 +26,7 @@ class TetrominoTest {
         }
 
         assertEquals(type, piece.type());
+        assertEquals(rotationCount % 4, piece.rotationState());
         assertEquals(rows.length, piece.rotationSize());
         assertArrayEquals(cellsFromRows(rows), piece.cells());
         assertEquals(4, piece.cells().length);
@@ -45,6 +46,23 @@ class TetrominoTest {
 
         assertArrayEquals(initialCells, original.cells());
         assertArrayEquals(initialCells, rotated.cells());
+        assertEquals(0, rotated.rotationState());
+        assertEquals(0, original.rotationState());
+    }
+
+    @Test
+    void attachingItemsToAnAlreadyRotatedPieceKeepsItsSrsDirection() {
+        Tetromino rotated = new Tetromino(PieceType.T).rotateClockwise().rotateClockwise();
+        Tetromino line = rotated.withItem(ItemType.LINE_CLEAR, 0);
+        Tetromino golden = rotated.withItem(ItemType.GOLDEN);
+        for (Tetromino marked : List.of(line, golden)) {
+            assertEquals(2, marked.rotationState());
+            assertArrayEquals(rotated.cells(), marked.cells());
+            assertEquals(3, marked.rotateClockwise().rotationState());
+        }
+        assertEquals(0, Tetromino.weight().rotationState());
+        assertEquals(0, Tetromino.bomb().rotationState());
+        assertEquals(0, Tetromino.singleCell().rotationState());
     }
 
     @ParameterizedTest(name = "{0}의 반환 좌표 수정은 블록에 영향을 주지 않음")

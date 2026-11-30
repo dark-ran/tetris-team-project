@@ -9,6 +9,7 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.InputEvent;
 import java.awt.image.BufferedImage;
 import java.net.InetAddress;
 import java.net.ServerSocket;
@@ -29,9 +30,14 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import tetris.app.AppController;
 import tetris.app.AppState;
 import tetris.game.BattleMode;
+import tetris.game.CenteredPieceSpawnPolicy;
+import tetris.game.WeightCompletionSupport;
+import tetris.piece.ItemType;
 import tetris.game.GameAction;
 import tetris.game.GameEngine;
 import tetris.game.PieceSpawnPolicy;
@@ -53,6 +59,185 @@ class LanLobbyTest {
     @TempDir Path directory;
 
     private record Peer(AppController app, LanLobby lobby) { }
+
+    @ParameterizedTest @EnumSource(BattleMode.class)
+    void modifierInputsAndWeightCompletionReachBothPeersInEveryMode(BattleMode mode) throws Exception {
+        Peer host = onEdt(() -> openLobby("modifier-host", 0));
+        Peer guest = null;
+        GameEngine[] engines = new GameEngine[2];
+        try {
+            var field = LanLobby.class.getDeclaredField("players");
+            field.setAccessible(true);
+            PlayerSession[] players = (PlayerSession[]) field.get(host.lobby);
+            for (int i = 0; i < players.length; i++) {
+                engines[i] = mode == BattleMode.ITEM ? WeightCompletionSupport.engine(0, true)
+                        : new GameEngine(() -> PieceQueue.generatedBy(() -> new Tetromino(PieceType.I), 1),
+                                new CenteredPieceSpawnPolicy());
+                players[i] = new PlayerSession(engines[i]);
+            }
+            onEdt(() -> {
+                host.app.updateSettings(host.app.snapshot().settings()
+                        .withKeyBindings(Map.of("LEFT", KeyEvent.VK_SHIFT)));
+                component(host.lobby, JComboBox.class).setSelectedItem("127.0.0.1");
+                button(host.lobby, "서버 열기").doClick(0);
+                return null;
+            });
+            await(() -> text(host.lobby).contains("서버 대기 중"));
+            int port = onEdt(() -> {
+                String label = text(host.lobby);
+                return Integer.parseInt(label.substring(label.lastIndexOf("TCP ") + 4).trim());
+            });
+            Peer client = onEdt(() -> openLobby("modifier-guest", port));
+            guest = client;
+            onEdt(() -> {
+                client.app.updateSettings(client.app.snapshot().settings()
+                        .withKeyBindings(Map.of("LEFT", KeyEvent.VK_CONTROL)));
+                return null;
+            });
+            connect(client, "127.0.0.1");
+            await(() -> isGameStartAvailable(client));
+            onEdt(() -> { button(host.lobby, mode.toString()).doClick(0); return null; });
+            await(() -> selectedMode(client, mode));
+            startBoth(host, client);
+            onEdt(() -> {
+                battleKey(host, KeyEvent.VK_SHIFT, InputEvent.SHIFT_DOWN_MASK);
+                battleKey(client, KeyEvent.VK_CONTROL, InputEvent.SHIFT_DOWN_MASK | InputEvent.CTRL_DOWN_MASK);
+                return null;
+            });
+            int expectedColumn = mode == BattleMode.ITEM ? 3 : 2;
+            await(() -> {
+                for (Peer peer : new Peer[] {host, client}) for (String name : new String[] {"나 보드", "상대 보드"}) {
+                    PlayerSnapshot snapshot = boardSnapshot(peer, name);
+                    if (snapshot == null || snapshot.currentPiece().column() != expectedColumn) return false;
+                }
+                return true;
+            });
+            onEdt(() -> {
+                if (mode == BattleMode.ITEM) {
+                    for (GameEngine engine : engines) WeightCompletionSupport.prepare(engine, 0, true);
+                }
+                for (Peer peer : new Peer[] {host, client}) {
+                    battleKey(peer, KeyEvent.VK_SPACE, InputEvent.SHIFT_DOWN_MASK | InputEvent.CTRL_DOWN_MASK);
+                }
+                return null;
+            });
+            await(() -> {
+                for (Peer peer : new Peer[] {host, client}) for (String name : new String[] {"나 보드", "상대 보드"}) {
+                    PlayerSnapshot snapshot = boardSnapshot(peer, name);
+                    if (mode == BattleMode.ITEM ? snapshot.totalClearedRows() != 1
+                            : snapshot.cellAt(19, 2) != PieceType.I.cellValue()) return false;
+                }
+                return true;
+            });
+            onEdt(() -> {
+                for (Peer peer : new Peer[] {host, client}) for (String name : new String[] {"나 보드", "상대 보드"}) {
+                    PlayerSnapshot snapshot = boardSnapshot(peer, name);
+                    assertEquals(mode, snapshot.mode());
+                    assertTrue(snapshot.pendingAttackLines().isEmpty());
+                    if (mode == BattleMode.ITEM) {
+                        assertEquals(List.of(19), snapshot.lineClear().rows());
+                        assertEquals(ItemType.WEIGHT, snapshot.itemAt(19, 4));
+                        assertEquals(ItemType.WEIGHT, snapshot.lineClear().itemAt(19, 3));
+                        assertEquals(0, snapshot.score());
+                    } else {
+                        assertEquals(0, snapshot.totalClearedRows());
+                        assertEquals(ItemType.NONE, snapshot.itemAt(19, 2));
+                    }
+                }
+                return null;
+            });
+        } finally {
+            Peer client = guest;
+            onEdt(() -> {
+                host.lobby.close(); host.app.exit();
+                if (client != null) { client.lobby.close(); client.app.exit(); }
+                return null;
+            });
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(BattleMode.class)
+    void rotationsAndKicksFromBothPeersReachBothScreensInEveryMode(BattleMode mode) throws Exception {
+        Peer host = onEdt(() -> openLobby("rotation-host", 0));
+        Peer guest = null;
+        try {
+            var field = LanLobby.class.getDeclaredField("players");
+            field.setAccessible(true);
+            PlayerSession[] players = (PlayerSession[]) field.get(host.lobby);
+            for (int i = 0; i < players.length; i++) {
+                players[i] = new PlayerSession(new GameEngine(
+                        () -> PieceQueue.generatedBy(() -> new Tetromino(PieceType.I), 1),
+                        new CenteredPieceSpawnPolicy()));
+            }
+            onEdt(() -> {
+                component(host.lobby, JComboBox.class).setSelectedItem("127.0.0.1");
+                button(host.lobby, "서버 열기").doClick(0);
+                return null;
+            });
+            await(() -> text(host.lobby).contains("서버 대기 중"));
+            int port = onEdt(() -> {
+                String label = text(host.lobby);
+                return Integer.parseInt(label.substring(label.lastIndexOf("TCP ") + 4).trim());
+            });
+            Peer client = onEdt(() -> openLobby("rotation-guest", port));
+            guest = client;
+            connect(client, "127.0.0.1");
+            await(() -> isGameStartAvailable(client));
+            onEdt(() -> { button(host.lobby, mode.toString()).doClick(0); return null; });
+            await(() -> selectedMode(client, mode));
+            startBoth(host, client);
+            onEdt(() -> {
+                for (Peer peer : new Peer[] {host, client}) {
+                    battleKey(peer, KeyEvent.VK_UP);
+                    for (int i = 0; i < 4; i++) battleKey(peer, KeyEvent.VK_RIGHT);
+                    battleKey(peer, KeyEvent.VK_UP);
+                }
+                return null;
+            });
+            await(() -> kickedI(boardSnapshot(host, "나 보드"))
+                    && kickedI(boardSnapshot(host, "상대 보드"))
+                    && kickedI(boardSnapshot(client, "나 보드"))
+                    && kickedI(boardSnapshot(client, "상대 보드")));
+            onEdt(() -> {
+                for (Peer peer : new Peer[] {host, client}) {
+                    for (String name : new String[] {"나 보드", "상대 보드"}) {
+                        PlayerSnapshot snapshot = boardSnapshot(peer, name);
+                        assertEquals(mode, snapshot.mode());
+                        assertEquals(2, snapshot.currentPiece().cells()[0][0]);
+                        assertTrue(snapshot.currentPiece().row() >= 0);
+                        assertTrue(snapshot.currentPiece().itemCells().length == 4);
+                    }
+                }
+                return null;
+            });
+        } finally {
+            Peer client = guest;
+            onEdt(() -> {
+                host.lobby.close(); host.app.exit();
+                if (client != null) { client.lobby.close(); client.app.exit(); }
+                return null;
+            });
+        }
+    }
+
+    private static boolean kickedI(PlayerSnapshot snapshot) {
+        return snapshot != null && snapshot.currentPiece() != null
+                && snapshot.currentPiece().column() == 6
+                && snapshot.currentPiece().cells()[0][0] == 2;
+    }
+
+    private static void battleKey(Peer peer, int code) {
+        battleKey(peer, code, 0);
+    }
+
+    private static void battleKey(Peer peer, int code, int modifiers) {
+        var screen = peer.app.battleScreen();
+        Object name = screen.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .get(KeyStroke.getKeyStrokeForEvent(new KeyEvent(screen, KeyEvent.KEY_PRESSED,
+                        System.currentTimeMillis(), modifiers, code, KeyEvent.CHAR_UNDEFINED)));
+        screen.getActionMap().get(name).actionPerformed(new ActionEvent(screen, 0, "rotation"));
+    }
 
     @Test
     void connectsStartsAfterBothReadyAndReplaysThenDetectsDisconnect() throws Exception {
@@ -263,10 +448,28 @@ class LanLobbyTest {
                     return null;
                 });
                 await(() -> text(peer.lobby).contains("연결하지 못했습니다"));
+                await(() -> text(peer.lobby).contains("포트를 이미 다른 프로그램이 쓰고"));
                 assertTrue(onEdt(() -> button(peer.lobby, "서버 열기").isEnabled()));
             } finally {
                 onEdt(() -> { peer.lobby.close(); peer.app.exit(); return null; });
             }
+        }
+    }
+
+    @Test
+    void refusedConnectionExplainsNetworkAndFirewallChecks() throws Exception {
+        int closedPort;
+        try (var probe = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            closedPort = probe.getLocalPort();
+        }
+        Peer peer = onEdt(() -> openLobby("refused", closedPort));
+        try {
+            connect(peer, "127.0.0.1");
+            await(() -> text(peer.lobby).contains("방화벽"));
+            assertTrue(text(peer.lobby).contains("같은 네트워크"));
+            assertTrue(onEdt(() -> button(peer.lobby, "클라이언트 접속").isEnabled()));
+        } finally {
+            onEdt(() -> { peer.lobby.close(); peer.app.exit(); return null; });
         }
     }
 
@@ -357,6 +560,50 @@ class LanLobbyTest {
                 .get(KeyStroke.getKeyStroke(keyCode, 0, false));
         if (name != null) {
             screen.getActionMap().get(name).actionPerformed(new ActionEvent(screen, 0, "key"));
+        }
+    }
+
+    @Test
+    void slowPongsShowLagStatusAndFastPongClearsIt() throws Exception {
+        Peer host = onEdt(() -> openLobby("lag-host", 0));
+        Peer guest = null;
+        try {
+            onEdt(() -> {
+                component(host.lobby, JComboBox.class).setSelectedItem("127.0.0.1");
+                button(host.lobby, "서버 열기").doClick(0);
+                return null;
+            });
+            await(() -> text(host.lobby).contains("서버 대기 중"));
+            int port = onEdt(() -> {
+                String label = text(host.lobby);
+                return Integer.parseInt(label.substring(label.lastIndexOf("TCP ") + 4).trim());
+            });
+            Peer client = onEdt(() -> openLobby("lag-guest", port));
+            guest = client;
+            connect(client, "127.0.0.1");
+            await(() -> isGameStartAvailable(client));
+            startBoth(host, client);
+            onEdt(() -> {
+                var pong = LanLobby.class.getDeclaredMethod("pong", long.class);
+                pong.setAccessible(true);
+                long slow = System.nanoTime() - java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(300);
+                pong.invoke(client.lobby, slow);
+                pong.invoke(client.lobby, slow);
+                assertEquals("", labelText(client));
+                pong.invoke(client.lobby, slow);
+                assertEquals("랙 걸린 상태", labelText(client));
+                pong.invoke(client.lobby, System.nanoTime());
+                assertEquals("", labelText(client));
+                return null;
+            });
+        } finally {
+            Peer client = guest;
+            onEdt(() -> {
+                host.lobby.close();
+                host.app.exit();
+                if (client != null) { client.lobby.close(); client.app.exit(); }
+                return null;
+            });
         }
     }
 

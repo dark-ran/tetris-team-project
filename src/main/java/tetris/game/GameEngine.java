@@ -13,6 +13,7 @@ import tetris.piece.ItemGenerator;
 import tetris.piece.Tetromino;
 import tetris.rule.PieceRules;
 import tetris.rule.LineClearBonus;
+import tetris.rule.SrsRotation;
 import java.util.Set;
 
 /**
@@ -194,12 +195,11 @@ public final class GameEngine {
 
     private boolean rotateClockwise() {
         if (!currentRules.movement().allowsRotation()) return false;
-        Tetromino candidatePiece = currentPiece.rotateClockwise();
-        if (candidatePiece.hasSameLayout(currentPiece)
-                || !board.canPlace(candidatePiece, currentRow, currentColumn)) {
-            return false;
-        }
-        currentPiece = candidatePiece;
+        var placement = SrsRotation.clockwise(board, currentPiece, currentRow, currentColumn);
+        if (placement.isEmpty()) return false;
+        currentPiece = placement.get().piece();
+        currentRow = placement.get().row();
+        currentColumn = placement.get().column();
         updateContact();
         return true;
     }

@@ -173,7 +173,7 @@ public final class LanLobby extends JPanel implements AutoCloseable {
                     else connected(opened, address, attempt);
                 });
             } catch (IOException e) {
-                onEvent(attempt, () -> reset("연결하지 못했습니다. " + reason(e)));
+                onEvent(attempt, () -> reset("연결하지 못했습니다. " + connectHint(bind, e)));
             }
         });
     }
@@ -323,7 +323,7 @@ public final class LanLobby extends JPanel implements AutoCloseable {
         if (phase != Phase.PLAYING) return;
         String message = peerPaused ? "상대 일시정지"
                 : localPaused ? "일시정지"
-                : lagging ? "네트워크 지연" : null;
+                : lagging ? "랙 걸린 상태" : null;
         app.battleScreen().setStatusMessage(message, peerPaused || localPaused || lagging);
     }
 
@@ -529,6 +529,20 @@ public final class LanLobby extends JPanel implements AutoCloseable {
 
     private static void require(boolean valid) throws IOException {
         if (!valid) throw new IOException("지원하지 않는 대전 메시지입니다.");
+    }
+
+    /** 접속·서버 열기 실패 원인에 맞춰 확인할 점을 알려 준다. */
+    private String connectHint(boolean bind, IOException e) {
+        if (bind && e instanceof java.net.BindException) {
+            return "TCP " + port + " 포트를 이미 다른 프로그램이 쓰고 있습니다. 다른 테트리스 서버를 닫고 다시 여세요.";
+        }
+        if (!bind && (e instanceof java.net.ConnectException
+                || e instanceof java.net.SocketTimeoutException
+                || e instanceof java.net.NoRouteToHostException)) {
+            return "서버가 열려 있는지, 두 PC가 같은 네트워크인지, 서버 PC 방화벽에서 Java(TCP "
+                    + port + ")를 허용했는지 확인하세요.";
+        }
+        return reason(e);
     }
 
     private static String reason(IOException e) {

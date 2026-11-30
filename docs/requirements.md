@@ -19,7 +19,7 @@
 | R1-11 | 점수 내림차순 상위 10개, 종료 후 유지 | 모드별 Top 10, 동점은 기존 기록 우선. ScoreBoardTest·ModeScoreBoardTest·DifficultyScoreBoardTest |
 | R1-12 | Java 21, 지원 OS, 성능·용량 | Java 21로 빌드, macOS 26.6.2 arm64에서 실행 확인. 256MiB 힙 성능 검사 6건. Windows 자동 빌드·테스트·패키지 확인 |
 | R1-13 | VCS, 이슈와 업무 이력 | GitHub Issue·기능별 PR·커밋, [작업 현황](req2-team-plan.md) |
-| R1-14 | 단위·비기능 검사, 커버리지, 반복 실행 체계 | JUnit 5·JaCoCo·3 OS CI. 단위 541개, 줄 93.50%. build에서 전체 50%와 핵심 클래스별 70% 검사 |
+| R1-14 | 단위·비기능 검사, 커버리지, 반복 실행 체계 | JUnit 5·JaCoCo·3 OS CI. 최종 평가 기준으로 build에서 전체 70%와 핵심 클래스별 70% 검사 |
 | R1-15 | 아이콘과 더블클릭 실행파일, 재생성 체계 | Gradle packageMacos·packageWindows, Java 동봉. [배포 안내](distribution.md) |
 
 화면은 Swing으로 구성하고 보드의 칸·아이템 문자를 직접 그린다. 실행 환경은 macOS를 실기 검증 대상으로 삼았다. Windows는 추가 배포 대상이며 실제 PC 조작 확인은 별도로 기록한다. 256MiB 힙 측정은 1GB 물리 RAM 기기의 직접 검증과 구분한다.
@@ -37,7 +37,7 @@
 | R2-07 | 시작 메뉴의 아이템 모드와 모드별 기록 | 두 시작 경로, 모드별 Top 10. ItemModeConnectionTest·ModeScoreBoardTest | #21, #28 |
 | R2-08 | 매 10줄 보상, 새 미리보기와 실제 생성 일치 | 누적 줄 수·예약 아이템·Tetromino 전체 정보 전달. 아이템별 ConnectionTest | #21, #23, #28 |
 | R2-09 | L의 무작위 부착, 고정 행 삭제, 일반 점수 | 네 위치 각 25%, 회전 반영, 빈칸이 있어도 해당 행 삭제. LineClearItemEngineTest | #21 |
-| R2-10 | 너비 4 무게추, 아래 제거, 첫 접촉 후 좌우 금지 | 6칸 W, 고정 후 소멸·점수 0. WeightItemEngineTest·WeightItemConnectionTest | #21 |
+| R2-10 | 너비 4 무게추, 아래 제거, 첫 접촉 후 좌우 금지 | W 고정 후 완성 행 즉시 삭제·남은 칸 유지·점수 0. WeightItemEngineTest·WeightItemConnectionTest | #21 |
 | R2-11 | 자체 아이템 최소 3종 | B 폭탄·G 황금·1칸 블록을 모두 10줄 보상에 연결. 각 기능·화면·연결 테스트 | #23, #28 |
 | R2-12 | 문자 구분·색각 설정·쉬운 확장·명세 | L/W/B/G/1과 공통 PieceRules·모양 정보, [아이템 명세](game-guide.md#아이템-등장) | #21, #23, #28 |
 | R2-13 | 작업 배정·진척·브랜치·PR·이슈 추적 | [대표 이슈 #19](https://github.com/dark-ran/tetris-team-project/issues/19), PR 작성·병합 이력, [작업 현황](req2-team-plan.md) | #19 |
