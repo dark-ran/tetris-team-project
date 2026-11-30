@@ -50,6 +50,8 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
     private static final String LOBBY_CARD = "lobby";
     private static final String BATTLE_CARD = "battle";
     private static final int NO_WINNER = 255;
+    /** 보드 전송 간격(ms). 참가자마다 보드를 따로 보내므로 1:1보다 길게 잡아 전송 대기열이 넘치지 않게 한다. */
+    private static final int REPORT_MILLIS = 50;
 
     private static final class Peer {
         final LanLink link;
@@ -80,6 +82,7 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
     private boolean hostReady;
     private PlayerSession[] sessions = new PlayerSession[0];
     private boolean[] out = new boolean[0];
+    private boolean[] changed = new boolean[0];
     private long[] nextDrop = new long[0];
     private final List<Integer> eliminated = new ArrayList<>();
     private long deadline;
@@ -351,6 +354,8 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
         Difficulty difficulty = settings() == null ? Difficulty.NORMAL : settings().difficulty();
         sessions = new PlayerSession[players];
         out = new boolean[players];
+        changed = new boolean[players];
+        java.util.Arrays.fill(changed, true);
         nextDrop = new long[players];
         eliminated.clear();
         for (int index = 0; index < players; index++) {
@@ -359,7 +364,7 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
             int attacker = index;
             session.setAttackListener(lines -> {
                 int target = MultiBattleRules.attackTarget(attacker, out);
-                if (target >= 0) sessions[target].receiveAttack(lines);
+                if (target >= 0 && sessions[target].receiveAttack(lines) > 0) changed[target] = true;
             });
             sessions[index] = session;
             nextDrop[index] = now + TimeUnit.MILLISECONDS.toNanos(session.gravityIntervalMillis());
@@ -415,6 +420,7 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
             return;
         }
         var result = sessions[player].apply(action);
+        changed[player] = true;
         dirty = true;
         boolean newlyOut = markEliminations();
         if (result.clearedRows() > 0 || newlyOut || now >= nextReport) publish(now);
@@ -425,6 +431,7 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
         for (int index = 0; index < sessions.length; index++) {
             if (!out[index] && sessions[index].isGameOver()) {
                 out[index] = true;
+                this.changed[index] = true;
                 eliminated.add(index);
                 changed = true;
             }
@@ -446,6 +453,7 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
         for (int index = 0; index < sessions.length && phase == Phase.PLAYING; index++) {
             if (!out[index] && now >= nextDrop[index]) {
                 sessions[index].apply(GameAction.TICK);
+                changed[index] = true;
                 nextDrop[index] = now + TimeUnit.MILLISECONDS.toNanos(sessions[index].gravityIntervalMillis());
                 dirty = true;
             }
@@ -456,19 +464,33 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
         }
     }
 
-    /** 방장이 모든 보드를 그리고 참가자에게 보낸 뒤 승패를 판정한다. */
+    /**
+     * 방장이 승패를 판정하고 보드를 그린 뒤 참가자에게 보낸다. 전송량을 줄이려고 바뀐 보드만 보내며,
+     * 시간제한 모드에서는 남은 시간을 알리도록 바뀐 보드가 없어도 한 장은 보낸다. 끝날 때는 모든 보드를 보낸다.
+     */
     private void publish(long now) {
         if (phase != Phase.PLAYING) return;
         long remaining = mode.isTimeLimited()
                 ? Math.max(0, TimeUnit.NANOSECONDS.toMillis(deadline - now)) : -1;
         int current = round;
+        PlayerSnapshot[] snapshots = new PlayerSnapshot[sessions.length];
         long[] scores = new long[sessions.length];
         for (int index = 0; index < sessions.length; index++) {
-            PlayerSnapshot snapshot = sessions[index].snapshot();
-            scores[index] = snapshot.score();
+            snapshots[index] = sessions[index].snapshot();
+            scores[index] = snapshots[index].score();
+        }
+        var outcome = MultiBattleRules.decide(out, scores, mode.isTimeLimited() && now >= deadline);
+        boolean sentAny = false;
+        for (int index = 0; index < sessions.length; index++) {
+            boolean send = outcome.finished() || changed[index]
+                    || (remaining >= 0 && !sentAny && index == sessions.length - 1);
+            battleScreen.render(index, snapshots[index], out[index]);
+            if (!send) continue;
+            sentAny = true;
+            changed[index] = false;
+            PlayerSnapshot snapshot = snapshots[index];
             boolean isOut = out[index];
             int player = index;
-            battleScreen.render(index, snapshot, isOut);
             broadcast(Message.BOARD, stream -> {
                 stream.writeInt(current);
                 stream.writeByte(player);
@@ -479,10 +501,9 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
         }
         if (remaining >= 0) battleScreen.setRemainingMillis(remaining);
         dirty = false;
-        nextReport = now + TimeUnit.MILLISECONDS.toNanos(mode.isTimeLimited() ? 80 : 33);
-
-        var outcome = MultiBattleRules.decide(out, scores, mode.isTimeLimited() && now >= deadline);
+        nextReport = now + TimeUnit.MILLISECONDS.toNanos(mode.isTimeLimited() ? 80 : REPORT_MILLIS);
         if (!outcome.finished()) return;
+
         List<Integer> ranking = MultiBattleRules.ranking(out, scores, eliminated);
         int winner = outcome.winner();
         broadcast(Message.RESULT, stream -> {
@@ -560,6 +581,7 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
         if (phase == Phase.PLAYING) {
             if (index > 0 && index < out.length && !out[index]) {
                 out[index] = true;
+                changed[index] = true;
                 eliminated.add(index);
                 dirty = true;
                 publish(System.nanoTime());

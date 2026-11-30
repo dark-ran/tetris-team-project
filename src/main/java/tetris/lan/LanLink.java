@@ -18,7 +18,8 @@ import java.util.function.Consumer;
 final class LanLink implements AutoCloseable {
     static final int PORT = 50555;
     private static final int MAGIC = 0x544C414E;
-    private static final int VERSION = 2;
+    // 3: 1:1 대기실 채팅 메시지 추가. 버전이 다르면 접속 단계에서 "게임 버전이 다릅니다"로 알린다.
+    private static final int VERSION = 3;
     private static final int MAX_FRAME = 4096;
     private final Socket socket;
     private final DataInputStream input;
