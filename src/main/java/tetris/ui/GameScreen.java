@@ -14,7 +14,6 @@ import javax.swing.Box;
 import javax.swing.JLabel;
 import javax.swing.JLayeredPane;
 import javax.swing.JPanel;
-import javax.swing.KeyStroke;
 import tetris.game.GameState;
 import tetris.game.GameAction;
 import tetris.game.GameEngine;
@@ -79,7 +78,9 @@ public class GameScreen extends JPanel {
 
     private void bindKeys() {
         boundKeys.forEach((code, name) -> {
-            getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).remove(KeyStroke.getKeyStroke(code, 0));
+            for (var stroke : SwingKeyBindings.gameplayStrokes(code, false)) {
+                getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).remove(stroke);
+            }
             getActionMap().remove(name);
         });
         boundKeys.clear();
@@ -87,11 +88,11 @@ public class GameScreen extends JPanel {
             if (code == KeyEvent.VK_ESCAPE || name.equals("TOGGLE_PAUSE") || name.equals("TICK")) return;
             String id = "game-" + name;
             boundKeys.put(code, id);
-            SwingKeyBindings.bindToScreen(this, code, id, () -> {
+            SwingKeyBindings.bindGameplayToScreen(this, code, id, () -> {
                 if (!menu.isVisible() && inputHandler != null) inputHandler.handleKey(code);
             });
         });
-        SwingKeyBindings.bindToScreen(this, KeyEvent.VK_ESCAPE, "game-menu", () -> {
+        SwingKeyBindings.bindGameplayToScreen(this, KeyEvent.VK_ESCAPE, "game-menu", () -> {
             if (!menu.isVisible()) onMenu.run();
         });
         controls.removeAll();
