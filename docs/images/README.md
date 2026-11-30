@@ -12,5 +12,7 @@
 | scoreboard.png | 배포 앱에서 등록한 DEMO / 119 / HARD 기록 |
 | items-overview.png | 실제 Tetromino·PieceStyle로 그린 아이템 5종 |
 | line-item-variants.png | 실제 모양·표시 함수로 그린 7종 × L 위치 4종 |
+| item-mode-shapes.png | 2026-10-25의 L·무게추 모양 그림. 보상 확률 50% 문구는 당시 규칙이며 현재는 5종 각 20% |
+| item-mode-bomb-golden.png | 2026-10-26의 폭탄·황금 모양 그림. 보상 확률 25% 문구는 당시 규칙이며 현재는 5종 각 20% |
 
 DEMO는 별도 임시 사용자 경로의 검증용 기록이다. 아이템 도감은 설명용 배치이며 게임 중 한 장면을 촬영한 사진은 아니다. 도감의 재생성 방법은 [개발 안내](../development.md#아이템-설명-이미지-재생성)에 정리한다.
