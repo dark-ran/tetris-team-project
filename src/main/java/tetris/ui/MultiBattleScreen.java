@@ -154,18 +154,23 @@ public final class MultiBattleScreen extends JPanel {
         guideLabel.setText(guide == null || guide.isEmpty() ? " " : guide);
     }
 
-    /** 화면이 보이는 동안 키 하나를 연결한다. 결과가 떠 있으면 무시한다. */
+    /**
+     * 화면이 보이는 동안 키 하나를 연결한다. 결과가 떠 있으면 무시한다.
+     * 다른 화면과 같이 Shift·Ctrl 등 보조키를 누른 상태의 입력도 같은 동작으로 받는다.
+     * 보조키 자체를 조작 키로 정한 경우에도 그 키를 누르면 동작한다.
+     */
     public void bindKey(int keyCode, Runnable onPress) {
         Objects.requireNonNull(onPress);
-        KeyStroke stroke = KeyStroke.getKeyStroke(keyCode, 0, false);
-        String name = "multi-key-" + stroke;
-        getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(stroke, name);
+        String name = "multi-key-" + keyCode;
         getActionMap().put(name, new AbstractAction() {
             @Override public void actionPerformed(java.awt.event.ActionEvent event) {
                 if (!result.isVisible()) onPress.run();
             }
         });
-        boundKeys.add(stroke);
+        for (KeyStroke stroke : SwingKeyBindings.gameplayStrokes(keyCode, false)) {
+            getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(stroke, name);
+            boundKeys.add(stroke);
+        }
     }
 
     public void clearKeys() {
