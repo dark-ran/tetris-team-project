@@ -19,6 +19,8 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.plaf.basic.BasicComboBoxUI;
 import tetris.game.BattleMode;
@@ -40,6 +42,13 @@ public final class LanLobbyScreen extends JPanel {
     private final JButton join;
     private final JButton ready;
     private final JButton disconnect;
+    private final JTextArea chatLog = new JTextArea();
+    private final JTextField chatInput = new JTextField();
+    private final JButton chatSend;
+    private Consumer<String> onChat = message -> { };
+
+    /** 채팅 한 번에 보낼 수 있는 최대 글자 수. */
+    public static final int MAX_CHAT_LENGTH = 100;
 
     public LanLobbyScreen(Runnable onHost, Runnable onJoin, Consumer<BattleMode> onMode,
             Runnable onReady, Runnable onDisconnect, Runnable onBack) {
@@ -49,6 +58,7 @@ public final class LanLobbyScreen extends JPanel {
         join = ScreenSupport.primaryButton("클라이언트 접속", onJoin);
         ready = ScreenSupport.primaryButton("게임 시작", onReady);
         disconnect = ScreenSupport.button("연결 닫기", onDisconnect);
+        chatSend = ScreenSupport.button("보내기", this::sendChat);
         JButton back = ScreenSupport.button("시작 메뉴 (Esc)", onBack);
         SwingKeyBindings.backOnEscape(this, onBack);
         remoteAddress.addActionListener(event -> { if (join.isEnabled()) onJoin.run(); });
@@ -61,7 +71,10 @@ public final class LanLobbyScreen extends JPanel {
 
         JPanel room = ScreenSupport.framedPanel(new BorderLayout(0, 18));
         room.add(role, BorderLayout.NORTH);
-        room.add(modes, BorderLayout.CENTER);
+        JPanel body = ScreenSupport.transparentPanel(new BorderLayout(18, 0));
+        body.add(modes, BorderLayout.CENTER);
+        body.add(chatPanel(), BorderLayout.EAST);
+        room.add(body, BorderLayout.CENTER);
         room.add(ScreenSupport.actionRow(ready), BorderLayout.SOUTH);
         cards.add(room, ROOM);
 
@@ -78,7 +91,70 @@ public final class LanLobbyScreen extends JPanel {
         add(ScreenSupport.actionRow(disconnect, back), BorderLayout.SOUTH);
 
         styleAddressFields();
+        styleChat();
         showConnection(false);
+    }
+
+    /** 대기실 채팅: 주고받은 메시지 기록, 입력칸, 보내기 버튼. */
+    private JPanel chatPanel() {
+        JPanel chat = ScreenSupport.transparentPanel(new BorderLayout(0, 8));
+        chat.add(ScreenSupport.sectionTitle("채팅"), BorderLayout.NORTH);
+        JScrollPane scroll = new JScrollPane(chatLog);
+        scroll.setBorder(BorderFactory.createLineBorder(AppTheme.BORDER));
+        scroll.getViewport().setBackground(AppTheme.SURFACE_RAISED);
+        chat.add(scroll, BorderLayout.CENTER);
+        JPanel input = ScreenSupport.transparentPanel(new BorderLayout(8, 0));
+        input.add(chatInput, BorderLayout.CENTER);
+        input.add(chatSend, BorderLayout.EAST);
+        chat.add(input, BorderLayout.SOUTH);
+        chat.setPreferredSize(new Dimension(280, 220));
+        return chat;
+    }
+
+    private void styleChat() {
+        chatLog.setEditable(false);
+        chatLog.setLineWrap(true);
+        chatLog.setWrapStyleWord(true);
+        chatLog.setBackground(AppTheme.SURFACE_RAISED);
+        chatLog.setForeground(AppTheme.TEXT);
+        chatLog.setFont(AppTheme.font(Font.PLAIN, 13f));
+        chatLog.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+        chatInput.setBackground(AppTheme.SURFACE_RAISED);
+        chatInput.setForeground(AppTheme.TEXT);
+        chatInput.setCaretColor(AppTheme.YELLOW);
+        chatInput.setFont(AppTheme.font(Font.PLAIN, 13f));
+        chatInput.setBorder(AppTheme.frameBorder(6, 8));
+        chatInput.addActionListener(event -> sendChat());
+    }
+
+    /** 입력칸의 글을 보낸다. 빈 글은 보내지 않고, 너무 길면 앞부분만 보낸다. */
+    private void sendChat() {
+        String message = chatInput.getText().strip();
+        if (message.isEmpty()) return;
+        if (message.length() > MAX_CHAT_LENGTH) message = message.substring(0, MAX_CHAT_LENGTH);
+        chatInput.setText("");
+        onChat.accept(message);
+    }
+
+    /** 채팅을 보낼 때 호출된다. 받은 글은 이미 앞뒤 공백을 지우고 길이를 줄인 상태이다. */
+    public void setOnChat(Consumer<String> onChat) {
+        this.onChat = java.util.Objects.requireNonNull(onChat);
+    }
+
+    /** 채팅 기록에 한 줄을 덧붙이고 마지막 줄이 보이도록 내린다. */
+    public void addChatMessage(String speaker, String message) {
+        if (!chatLog.getText().isEmpty()) chatLog.append("\n");
+        chatLog.append(speaker + ": " + message);
+        chatLog.setCaretPosition(chatLog.getDocument().getLength());
+    }
+
+    public void clearChat() {
+        chatLog.setText("");
+        chatInput.setText("");
+    }
+
+    public String chatText() {
+        return chatLog.getText();
     }
 
     private static JPanel connectionCard(String title, String description, String fieldName,
@@ -185,7 +261,7 @@ public final class LanLobbyScreen extends JPanel {
         remoteAddress.setEnabled(!connecting);
         disconnect.setVisible(connecting);
         disconnect.setText("접속 취소");
-        showCard(CONNECTION, 296);
+        showCard(CONNECTION, 700, 296);
     }
 
     public void showRoom(boolean hosting, boolean canSelect, boolean canReady, boolean localReady) {
@@ -195,11 +271,11 @@ public final class LanLobbyScreen extends JPanel {
         ready.setText(localReady ? "상대 대기 중" : "게임 시작");
         disconnect.setText("연결 닫기");
         disconnect.setVisible(true);
-        showCard(ROOM, 352);
+        showCard(ROOM, 820, 352);
     }
 
-    private void showCard(String card, int height) {
-        stack.setPreferredSize(new Dimension(700, height));
+    private void showCard(String card, int width, int height) {
+        stack.setPreferredSize(new Dimension(width, height));
         layout.show(cards, card);
     }
 

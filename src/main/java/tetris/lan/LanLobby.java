@@ -38,7 +38,7 @@ import tetris.ui.SwingKeyBindings;
 
 /** LAN lobby and match state. All state transitions run on the Swing event thread. */
 public final class LanLobby extends JPanel implements AutoCloseable {
-    private enum Message { MODE, READY, START, INPUT, BOARDS, RESULT, BACK, PING, PONG, PAUSE, RESUME }
+    private enum Message { MODE, READY, START, INPUT, BOARDS, RESULT, BACK, PING, PONG, PAUSE, RESUME, CHAT }
     private enum Phase { IDLE, CONNECTING, LOBBY, PLAYING, RESULT }
     private interface Payload { void write(DataOutputStream out) throws IOException; }
 
@@ -84,6 +84,7 @@ public final class LanLobby extends JPanel implements AutoCloseable {
         this.port = port;
         screen = new LanLobbyScreen(() -> open(true), () -> open(false), this::changeMode,
                 this::ready, () -> reset("연결을 닫았습니다."), this::leaveLobby);
+        screen.setOnChat(this::sendChat);
         add(screen, BorderLayout.CENTER);
         refreshAddresses();
         try {
@@ -188,6 +189,7 @@ public final class LanLobby extends JPanel implements AutoCloseable {
         round = 0;
         if (!host) mode = BattleMode.NORMAL;
         screen.setMode(host ? mode : null);
+        screen.clearChat();
         syncControls();
         if (host) screen.focusRoom(true);
         if (!host) {
@@ -485,6 +487,11 @@ public final class LanLobby extends JPanel implements AutoCloseable {
                     peerPaused = true;
                     updateBattleStatus();
                 }
+                case CHAT -> {
+                    String message = in.readUTF();
+                    require(!message.isBlank() && message.length() <= LanLobbyScreen.MAX_CHAT_LENGTH);
+                    if (phase == Phase.LOBBY || phase == Phase.RESULT) screen.addChatMessage("상대", message);
+                }
                 case RESUME -> {
                     if (in.readInt() != round || phase != Phase.PLAYING) return;
                     peerPaused = false;
@@ -496,6 +503,13 @@ public final class LanLobby extends JPanel implements AutoCloseable {
         } catch (IOException e) {
             reset("연결을 닫았습니다. " + reason(e));
         }
+    }
+
+    /** 대기실에서 쓴 채팅을 상대에게 보내고 내 기록에도 남긴다. 대전 중에는 보내지 않는다. */
+    private void sendChat(String message) {
+        if (phase != Phase.LOBBY || link == null) return;
+        screen.addChatMessage("나", message);
+        send(Message.CHAT, out -> out.writeUTF(message));
     }
 
     private void pong(long stamp) throws IOException {

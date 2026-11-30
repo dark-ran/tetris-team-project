@@ -51,6 +51,7 @@ import tetris.settings.ColorVisionMode;
 import tetris.settings.GameSettings;
 import tetris.settings.SettingsRepository;
 import tetris.settings.SettingsService;
+import tetris.ui.LanLobbyScreen;
 
 class LanLobbyTest {
     @TempDir Path directory;
@@ -172,7 +173,8 @@ class LanLobbyTest {
             onEdt(() -> {
                 assertFalse(button(client.lobby, BattleMode.ITEM.toString()).isEnabled());
                 assertTrue(button(client.lobby, BattleMode.ITEM.toString()).isSelected());
-                assertFalse(visibleTree(client.lobby).anyMatch(component -> component instanceof JTextField));
+                // 대기실에서는 IP 입력칸이 숨고 채팅 입력칸만 보인다.
+                assertEquals(1, visibleTree(client.lobby).filter(JTextField.class::isInstance).count());
                 button(host.lobby, BattleMode.NORMAL.toString()).doClick(0);
                 return null;
             });
@@ -329,6 +331,67 @@ class LanLobbyTest {
         var graphics = image.createGraphics();
         try { board.paint(graphics); } finally { graphics.dispose(); }
         return image.getRGB(6 + 4 * 26 + 4, 6 + 19 * 26 + 4);
+    }
+
+    @Test
+    void chatMessagesTravelBothWaysInTheWaitingRoom() throws Exception {
+        Peer host = onEdt(() -> openLobby("chat-host", 0));
+        Peer guest = null;
+        try {
+            onEdt(() -> {
+                component(host.lobby, JComboBox.class).setSelectedItem("127.0.0.1");
+                button(host.lobby, "서버 열기").doClick(0);
+                return null;
+            });
+            await(() -> text(host.lobby).contains("서버 대기 중"));
+            int port = onEdt(() -> {
+                String label = text(host.lobby);
+                return Integer.parseInt(label.substring(label.lastIndexOf("TCP ") + 4).trim());
+            });
+            Peer client = onEdt(() -> openLobby("chat-guest", port));
+            guest = client;
+            connect(client, "127.0.0.1");
+            await(() -> isGameStartAvailable(client));
+
+            onEdt(() -> {
+                chat(client, "   ");
+                chat(client, "안녕하세요 " + "가".repeat(LanLobbyScreen.MAX_CHAT_LENGTH));
+                return null;
+            });
+            String sent = "안녕하세요 " + "가".repeat(LanLobbyScreen.MAX_CHAT_LENGTH - 6);
+            await(() -> chatLog(host).equals("상대: " + sent));
+            assertEquals("나: " + sent, onEdt(() -> chatLog(client)), "빈 글은 보내지 않고 긴 글은 100자로 줄인다.");
+
+            onEdt(() -> { chat(host, "반가워요"); return null; });
+            await(() -> chatLog(client).endsWith("상대: 반가워요"));
+            assertEquals("상대: " + sent + "\n나: 반가워요", onEdt(() -> chatLog(host)));
+
+            // 대전이 끝나 대기실로 돌아와도 같은 연결에서는 대화가 남는다. 대전 중에는 보내지 않는다.
+            startBoth(host, client);
+            onEdt(() -> { chat(host, "대전 중"); return null; });
+            Thread.sleep(150);
+            assertFalse(onEdt(() -> chatLog(client)).contains("대전 중"));
+        } finally {
+            Peer second = guest;
+            onEdt(() -> {
+                host.lobby.close();
+                host.app.exit();
+                if (second != null) { second.lobby.close(); second.app.exit(); }
+                return null;
+            });
+        }
+    }
+
+    private static void chat(Peer peer, String message) {
+        LanLobbyScreen screen = component(peer.lobby, LanLobbyScreen.class);
+        JTextField input = tree(screen).filter(JTextField.class::isInstance).map(JTextField.class::cast)
+                .reduce((first, second) -> second).orElseThrow();
+        input.setText(message);
+        input.postActionEvent();
+    }
+
+    private static String chatLog(Peer peer) {
+        return component(peer.lobby, LanLobbyScreen.class).chatText();
     }
 
     @Test
