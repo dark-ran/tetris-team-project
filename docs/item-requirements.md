@@ -1,6 +1,12 @@
 # 팀 자체 아이템 요구사항 명세
 
-기준: main `8802c98`, 2026-11-30. B·G·1은 팀이 추가로 설계한 세 아이템이다. [상세 계약](contracts/README.md)에 경계 상황과 구현을 기록한다. 아래 요구사항은 사용자가 관찰할 동작과 검증 결과를 기준으로 한다.
+기준: main `8802c98`, 2026-11-30. B·G·1은 팀이 추가로 설계한 세 아이템이다. 필수 아이템 L·W는 [L 명세](contracts/line-clear-item.md)와 [W 명세](contracts/weight-item.md)에 있다. 아래 요구사항은 사용자가 관찰할 동작과 검증 결과를 기준으로 하며, 경계 상황과 구현은 [상세 계약](contracts/README.md)에 기록한다.
+
+## 아이템 5종
+
+![아이템 5종의 실제 그리기 예시](images/items-overview.png)
+
+7종 모양에 L이 붙는 28가지 위치는 [L 부착 위치 그림](images/line-item-variants.png)에 있다. 두 그림은 실제 `Tetromino`와 `PieceStyle`로 그린 현재 기준 이미지이며 [재생성 방법](development.md#아이템-설명-이미지-재생성)을 따른다.
 
 ## 공통 요구사항
 
@@ -50,3 +56,15 @@
 [1 상세 규칙](contracts/single-item.md)
 
 평가자는 각 테스트를 `./gradlew test --tests 'tetris.app.BombItemConnectionTest'`처럼 클래스별로 실행할 수 있다. 요구사항을 바꿀 때 이 문서와 상세 계약, 연결 테스트를 함께 갱신한다.
+
+## 이전 자료와 규칙 변경 이력
+
+아이템 설명은 개발 중에 PR 본문과 그림으로 먼저 정리했고, 이후 저장소 문서가 현재 규칙을 담았다. 아래 PR 본문과 그림은 작성 시점의 기록이다. 현재 규칙은 이 문서와 [게임 안내](game-guide.md#아이템-등장)를 기준으로 한다.
+
+| 자료 | 작성 시점의 내용 | 현재 규칙 |
+|---|---|---|
+| [PR #21](https://github.com/dark-ran/tetris-team-project/pull/21) 본문과 `images/item-mode-shapes.png` | 보상은 L과 W가 각 50%. 무게추는 바닥에 도달하면 사라짐 | 보상은 L·W·B·G·1이 각 20%. 무게추는 바닥에 W 모양으로 남고 완성한 행을 즉시 삭제한다 (2026-11-29 수정, [PR #38](https://github.com/dark-ran/tetris-team-project/pull/38)) |
+| [PR #23](https://github.com/dark-ran/tetris-team-project/pull/23) 본문과 `images/item-mode-bomb-golden.png` | 보상은 L·W·B·G가 각 25% | 1칸 블록을 보상에 연결한 뒤 5종이 각 20% ([PR #28](https://github.com/dark-ran/tetris-team-project/pull/28)) |
+| [PR #22](https://github.com/dark-ran/tetris-team-project/pull/22) 본문 | 한 칸 SINGLE 블록 추가 | 문자 1로 표시하고 10줄 보상에 연결 (PR #28) |
+
+PR #21 본문의 그림 링크는 삭제된 브랜치를 가리켜 표시되지 않는다. 같은 그림은 저장소의 `docs/images/item-mode-shapes.png`에 있다.
