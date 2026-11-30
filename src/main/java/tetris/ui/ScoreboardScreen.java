@@ -44,6 +44,7 @@ public class ScoreboardScreen extends JPanel {
         resetButton.setEnabled(false);
 
         JPanel tableFrame = ScreenSupport.framedPanel(new BorderLayout());
+        modeSelector.setRenderer(new ComboBoxRenderer(modeSelector));
         modeSelector.getAccessibleContext().setAccessibleName("점수 기록 모드");
         modeSelector.addActionListener(event -> renderSelectedMode());
         tableFrame.add(modeSelector, BorderLayout.NORTH);
