@@ -8,12 +8,12 @@ Java와 Swing으로 만든 테트리스 게임입니다. 혼자 플레이하거�
 
 | 운영체제 | 파일 | 실행 방법 |
 |---|---|---|
-| Windows x64 | [Windows 패키지](https://github.com/dark-ran/tetris-team-project/actions/runs/46388286937/artifacts/15361028915) | 압축을 풀고 `Tetris/Tetris.exe` 실행 |
-| macOS Apple Silicon | [macOS 패키지](https://github.com/dark-ran/tetris-team-project/actions/runs/46388286793/artifacts/15361682832) | 압축을 풀고 `Tetris.app` 실행 |
+| Windows x64 | [Windows 패키지](https://github.com/dark-ran/tetris-team-project/actions/runs/46432918782/artifacts/15386586013) | 압축을 풀고 `Tetris/Tetris.exe` 실행 |
+| macOS Apple Silicon | [macOS 패키지](https://github.com/dark-ran/tetris-team-project/actions/runs/46432918786/artifacts/15386450974) | 압축을 풀고 `Tetris.app` 실행 |
 
 두 패키지에는 Java가 포함되어 있습니다. GitHub 로그인 후 Artifact를 내려받아 바깥 ZIP과 그 안의 게임 ZIP을 모두 풀어 주세요. Windows에서는 실행 파일만 옮기지 말고 `Tetris` 폴더 전체를 유지해야 합니다.
 
-위 파일은 게임 코드 `8802c98`로 만든 발표용 패키지입니다. Artifact는 보관 기간이 있으므로 미리 내려받아 두는 것이 좋습니다. 최신 빌드와 macOS 첫 실행 방법은 [배포 안내](docs/distribution.md)를 참고하세요.
+위 파일은 선택 목록 수정이 포함된 PR #44의 `4e622b1` 검증 빌드입니다. 이후 문서 수정에서는 게임 코드를 변경하지 않았습니다. Artifact는 보관 기간이 있으므로 미리 내려받아 두는 것이 좋습니다. 최신 빌드와 macOS 첫 실행 방법은 [배포 안내](docs/distribution.md)를 참고하세요.
 
 ## 게임 모드
 

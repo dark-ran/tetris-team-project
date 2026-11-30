@@ -6,14 +6,14 @@
 
 | 운영체제 | 패키지 | 압축을 푼 후 실행할 파일 |
 |---|---|---|
-| Windows x64 | [Tetris-windows-x64](https://github.com/dark-ran/tetris-team-project/actions/runs/46388286937/artifacts/15361028915) | `Tetris/Tetris.exe` |
-| macOS Apple Silicon | [Tetris-macos-ARM64](https://github.com/dark-ran/tetris-team-project/actions/runs/46388286793/artifacts/15361682832) | `Tetris.app` |
+| Windows x64 | [Tetris-windows-x64](https://github.com/dark-ran/tetris-team-project/actions/runs/46432918782/artifacts/15386586013) | `Tetris/Tetris.exe` |
+| macOS Apple Silicon | [Tetris-macos-ARM64](https://github.com/dark-ran/tetris-team-project/actions/runs/46432918786/artifacts/15386450974) | `Tetris.app` |
 
-위 패키지는 게임 코드 `8802c98`을 기준으로 만들었다. GitHub에 로그인해 Artifact를 받은 뒤 바깥 ZIP과 그 안의 게임 ZIP을 모두 푼다. Windows에서는 `Tetris.exe`만 옮기지 말고 함께 압축을 푼 폴더 전체를 유지한다.
+위 패키지는 선택 목록 수정이 포함된 PR #44의 `4e622b1` 검증 빌드다. 이후 문서 수정에서는 게임 코드를 변경하지 않았다. GitHub에 로그인해 Artifact를 받은 뒤 바깥 ZIP과 그 안의 게임 ZIP을 모두 푼다. Windows에서는 `Tetris.exe`만 옮기지 말고 함께 압축을 푼 폴더 전체를 유지한다.
 
 Artifact는 보관 기간이 있다. 최신 생성 결과는 [Windows 패키지 작업](https://github.com/dark-ran/tetris-team-project/actions/workflows/package-windows.yml) 또는 [macOS 패키지 작업](https://github.com/dark-ran/tetris-team-project/actions/workflows/package-macos.yml)에서 확인할 수 있다. 다운로드 전 작업의 브랜치와 커밋, 성공 여부를 확인한다.
 
-macOS arm64는 앱 실행과 조작을 확인했다. Windows는 자동 검사와 패키지 생성을 확인했으며, 실제 Windows PC에서의 실행은 별도 확인이 필요하다. Intel Mac에서는 Intel용 패키지를 만들어야 한다.
+macOS arm64의 앱 실행과 조작은 `8802c98` 기준으로 확인했다. 위 PR 패키지는 CI에서 생성했으며 평가 장비에서 첫 실행을 확인해야 한다. Windows 역시 자동 검사와 패키지 생성 후 실제 평가 PC에서 확인이 필요하다. Intel Mac에서는 Intel용 패키지를 만들어야 한다.
 
 ## macOS 첫 실행이 차단될 때
 
