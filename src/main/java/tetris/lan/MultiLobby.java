@@ -80,6 +80,8 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
     private ServerSocket listener;
     private final List<Peer> peers = new ArrayList<>();
     private boolean hostReady;
+    /** 준비 상태를 지울 때마다 올리는 대기실 번호. 이전 번호로 온 준비 신호는 무시한다. */
+    private int roomVersion;
     private PlayerSession[] sessions = new PlayerSession[0];
     private boolean[] out = new boolean[0];
     private boolean[] changed = new boolean[0];
@@ -270,12 +272,14 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
             startWhenReady();
         } else if (me >= 0 && !localReady) {
             localReady = true;
-            sendToHost(Message.READY, out -> { });
+            int version = roomVersion;
+            sendToHost(Message.READY, out -> out.writeInt(version));
             showClientRoom();
         }
     }
 
     private void clearReady() {
+        roomVersion++;
         hostReady = false;
         peers.forEach(peer -> peer.ready = false);
     }
@@ -290,9 +294,11 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
         int mask = 0;
         for (int i = 0; i < players; i++) if (flags[i]) mask |= 1 << i;
         int readyMask = mask;
+        int version = roomVersion;
         for (int i = 0; i < peers.size(); i++) {
             int index = i + 1;
             send(peers.get(i), Message.ROOM, out -> {
+                out.writeInt(version);
                 out.writeByte(index);
                 out.writeByte(players);
                 out.writeByte(mode.ordinal());
@@ -550,7 +556,9 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
             Message kind = readEnum(in, Message.values());
             switch (kind) {
                 case READY -> {
-                    if (phase != Phase.ROOM) return;
+                    int version = in.readInt();
+                    // 참가자가 누른 뒤 모드가 바뀌었거나 인원이 바뀌었으면 그 준비는 무효다.
+                    if (phase != Phase.ROOM || version != roomVersion) return;
                     peer.ready = true;
                     refreshRoom();
                     startWhenReady();
@@ -586,7 +594,7 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
                 dirty = true;
                 publish(System.nanoTime());
             }
-            battleScreen.setStatus("참가자 " + index + "의 연결이 끊겨 탈락 처리했습니다.");
+            if (phase == Phase.PLAYING) battleScreen.setStatus("참가자 " + index + "의 연결이 끊겨 탈락 처리했습니다.");
         } else {
             clearReady();
             refreshRoom();
@@ -599,6 +607,9 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
             Message kind = readEnum(in, Message.values());
             switch (kind) {
                 case ROOM -> {
+                    int version = in.readInt();
+                    boolean sameRoom = version == roomVersion;
+                    roomVersion = version;
                     me = in.readUnsignedByte();
                     count = in.readUnsignedByte();
                     require(count >= 1 && count <= MultiBattleRules.MAX_PLAYERS && me < count);
@@ -606,7 +617,8 @@ public final class MultiLobby extends JPanel implements AutoCloseable {
                     int mask = in.readUnsignedByte();
                     readyFlags = new boolean[count];
                     for (int i = 0; i < count; i++) readyFlags[i] = (mask & (1 << i)) != 0;
-                    localReady = readyFlags[me];
+                    // 같은 대기실 번호에서 이미 준비를 보냈으면, 방장이 처리하기 전의 방 정보가 와도 준비를 유지한다.
+                    localReady = readyFlags[me] || (sameRoom && localReady);
                     if (phase == Phase.ROOM && !battleScreen.isResultVisible()) {
                         showClientRoom();
                         lobbyScreen.showStatus("방에 참가했습니다. 모두 '게임 시작'을 누르면 시작합니다.", false);

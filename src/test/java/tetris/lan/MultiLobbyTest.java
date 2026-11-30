@@ -114,6 +114,45 @@ class MultiLobbyTest {
     }
 
     @Test
+    void readySentBeforeAModeChangeDoesNotCountForTheNewMode() throws Exception {
+        Peer host = onEdt(() -> open("host3"));
+        int port = openRoom(host);
+        Peer first = onEdt(() -> openWithPort("first3", port));
+        join(first);
+        await(() -> roomText(first).contains("참가자 1 (나)"));
+        int oldVersion = onEdt(() -> roomVersion(host.lobby));
+
+        // 참가자가 준비를 보낸 사이 방장이 모드를 바꾼 상황: 지난 번호의 준비 신호가 늦게 도착한다.
+        onEdt(() -> { button(host.lobby, BattleMode.TIME_LIMIT.toString()).doClick(0); return null; });
+        await(() -> selected(first, BattleMode.TIME_LIMIT));
+        onEdt(() -> {
+            var bytes = new java.io.ByteArrayOutputStream();
+            try (var out = new java.io.DataOutputStream(bytes)) {
+                out.writeByte(1); // READY
+                out.writeInt(oldVersion);
+            }
+            var peers = MultiLobby.class.getDeclaredField("peers");
+            peers.setAccessible(true);
+            Object peer = ((List<?>) peers.get(host.lobby)).getFirst();
+            var receive = MultiLobby.class.getDeclaredMethod("receiveFromPeer", peer.getClass(), byte[].class);
+            receive.setAccessible(true);
+            receive.invoke(host.lobby, peer, bytes.toByteArray());
+            return null;
+        });
+        assertTrue(onEdt(() -> roomText(host).contains("참가자 1  · 대기 중")), "지난 준비 신호는 무시한다.");
+
+        // 새 모드에서 다시 누르면 준비가 반영된다.
+        onEdt(() -> { button(first.lobby, "게임 시작").doClick(0); return null; });
+        await(() -> roomText(host).contains("참가자 1  · 준비 완료"));
+    }
+
+    private static int roomVersion(MultiLobby lobby) throws ReflectiveOperationException {
+        var field = MultiLobby.class.getDeclaredField("roomVersion");
+        field.setAccessible(true);
+        return field.getInt(lobby);
+    }
+
+    @Test
     void joiningDuringAMatchIsRejectedAndHostLeavingDisconnectsEveryone() throws Exception {
         Peer host = onEdt(() -> open("host2"));
         int port = openRoom(host);
