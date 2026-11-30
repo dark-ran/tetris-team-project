@@ -18,7 +18,12 @@ import tetris.game.PlayerSnapshot.PieceView;
  * 점수를 매겨 가장 좋은 자리를 고른다. 그 자리와 모양이 같아질 때까지 회전하고, 열을 맞춘 뒤 바로 내린다.
  * 같은 보드에서는 같은 자리를 고르므로, 한 번에 한 키씩 눌러도 목표가 흔들리지 않는다.</p>
  *
- * <p>사람처럼 0.5~1초 간격으로 호출하는 것을 전제로 한다. 호출 간격은 사용하는 쪽에서 정한다.</p>
+ * <p>사람처럼 0.5~1초 간격으로 호출하는 것을 전제로 한다(요구사항 12쪽). 키 간격과 현재 낙하 간격을 알면,
+ * 필요한 키를 다 누르는 동안 블록이 얼마나 떨어질지 계산해 도중에 걸려 굳어 버리는 자리는 고르지 않는다.</p>
+ *
+ * <p>키를 많이 눌러야 하는 자리를 감점하는 방식도 시험했지만, 가까운 자리만 고르느라 쌓는 모양이 나빠져
+ * 오래 버티지 못했다. 낙하가 최고 속도(0.1초)가 되면 0.5~1초에 한 번 누르는 키로는 양쪽 끝 열에 갈 수 없으므로,
+ * 컴퓨터가 오래 버티지 못하는 것은 이 호출 간격에서 생기는 한계다.</p>
  */
 public final class ComputerPlayer {
     // 높이 합, 지운 줄, 구멍, 울퉁불퉁함 가중치. 널리 쓰이는 4특징 평가식의 값을 사용한다.
@@ -26,16 +31,40 @@ public final class ComputerPlayer {
     private static final double LINES_WEIGHT = 0.760666;
     private static final double HOLES_WEIGHT = -0.35663;
     private static final double BUMPINESS_WEIGHT = -0.184483;
+    /** 낙하 간격을 모를 때. 시간 압박이 없는 것으로 본다. */
+    static final long NO_GRAVITY = Long.MAX_VALUE;
 
+    private final long keyDelayMillis;
     private GameAction lastAction;
     private String lastShape;
     private int lastLeft;
     private int lastBoardHash;
     private boolean rotationBlocked;
 
-    /** 다음에 누를 행동. 움직일 블록이 없거나 게임이 끝났으면 null이다. */
+    /** 시간 압박을 고려하지 않는 컴퓨터. */
+    public ComputerPlayer() {
+        this(0);
+    }
+
+    /** @param keyDelayMillis 이 컴퓨터를 호출하는(키를 누르는) 간격 */
+    public ComputerPlayer(long keyDelayMillis) {
+        if (keyDelayMillis < 0) throw new IllegalArgumentException("키 간격은 0 이상이어야 합니다.");
+        this.keyDelayMillis = keyDelayMillis;
+    }
+
+    /** 다음에 누를 행동. 낙하 간격을 모를 때 쓴다. */
     public GameAction nextAction(PlayerSnapshot snapshot) {
+        return nextAction(snapshot, NO_GRAVITY);
+    }
+
+    /**
+     * 다음에 누를 행동. 움직일 블록이 없거나 게임이 끝났으면 null이다.
+     *
+     * @param gravityMillis 지금 블록이 한 칸 떨어지는 간격
+     */
+    public GameAction nextAction(PlayerSnapshot snapshot, long gravityMillis) {
         Objects.requireNonNull(snapshot, "보드 상태가 필요합니다.");
+        if (gravityMillis <= 0) throw new IllegalArgumentException("낙하 간격은 0보다 커야 합니다.");
         PieceView piece = snapshot.currentPiece();
         if (snapshot.isGameOver() || piece == null) {
             remember(null, null, 0, 0);
@@ -55,7 +84,8 @@ public final class ComputerPlayer {
         boolean moveBlocked = samePiece && left == lastLeft
                 && (lastAction == GameAction.LEFT || lastAction == GameAction.RIGHT);
 
-        Placement target = bestPlacement(board, shape, rotatable(piece) && !rotationBlocked, top);
+        Timing timing = new Timing(keyDelayMillis, gravityMillis);
+        Placement target = bestPlacement(board, shape, rotatable(piece) && !rotationBlocked, top, left, timing);
         GameAction action;
         if (target == null || moveBlocked) {
             action = GameAction.HARD_DROP;
@@ -83,31 +113,109 @@ public final class ComputerPlayer {
         return piece.itemType() != ItemType.WEIGHT && piece.itemType() != ItemType.BOMB;
     }
 
-    /** 놓을 수 있는 자리 중 점수가 가장 높은 곳. 같은 점수면 모양 이름과 열 순서로 정한다. */
-    static Placement bestPlacement(int[][] board, int[][] shape, boolean rotate, int startRow) {
-        List<int[][]> shapes = new ArrayList<>();
-        int[][] current = shape;
-        int turns = rotate ? 4 : 1;
-        for (int turn = 0; turn < turns; turn++) {
-            int[][] candidate = current;
-            if (shapes.stream().noneMatch(seen -> key(seen).equals(key(candidate)))) shapes.add(candidate);
-            current = normalize(rotate(current));
-        }
-        shapes.sort(Comparator.comparing(ComputerPlayer::key));
+    /** 키 간격과 낙하 간격. 키를 k번째 누를 때까지 블록이 최대 몇 줄 떨어지는지 계산한다. */
+    record Timing(long keyDelayMillis, long gravityMillis) {
+        static final Timing NONE = new Timing(0, NO_GRAVITY);
 
+        /**
+         * 지금부터 keyIndex번째 키를 누르기 전까지 떨어지는 줄 수. 다음 낙하가 언제 올지 모르므로 평균으로 잡는다.
+         * 넉넉히(올림) 잡는 방식은 갈 수 있는 자리까지 빼 버려 측정에서 더 나빴다.
+         */
+        long rowsFallenBefore(int keyIndex) {
+            if (gravityMillis == NO_GRAVITY || keyIndex <= 0) return 0;
+            return keyDelayMillis * keyIndex / gravityMillis;
+        }
+    }
+
+    /** 시간 압박 없이 놓을 수 있는 자리 중 점수가 가장 높은 곳. */
+    static Placement bestPlacement(int[][] board, int[][] shape, boolean rotate, int startRow) {
+        return bestPlacement(board, shape, rotate, startRow, -1, Timing.NONE);
+    }
+
+    /**
+     * 놓을 자리 중 점수가 가장 높은 곳. 같은 점수면 모양 이름과 열 순서로 정한다.
+     * currentLeft가 0 이상이면 지금 위치에서 키를 눌러 가는 동안 블록이 떨어지는 것까지 계산해 갈 수 있는 자리만 고른다.
+     * 갈 수 있는 자리가 하나도 없으면 시간을 고려하지 않고 고른다.
+     */
+    static Placement bestPlacement(int[][] board, int[][] shape, boolean rotate, int startRow,
+            int currentLeft, Timing timing) {
+        List<int[][]> rotations = rotations(shape, rotate);
         Placement best = null;
-        for (int[][] candidate : shapes) {
+        Placement fallback = null;
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < rotations.size(); i++) order.add(i);
+        order.sort(Comparator.comparing(i -> key(rotations.get(i))));
+        int top = Math.max(0, startRow);
+
+        for (int turns : order) {
+            int[][] candidate = rotations.get(turns);
             int width = Arrays.stream(candidate).mapToInt(cell -> cell[1]).max().orElse(0) + 1;
             for (int left = 0; left + width <= Board.COLUMNS; left++) {
-                int row = dropRow(board, candidate, left, Math.max(0, startRow));
+                int row = dropRow(board, candidate, left, top);
                 if (row < 0) continue;
-                double score = evaluate(place(board, candidate, row, left));
-                if (best == null || score > best.score()) {
-                    best = new Placement(key(candidate), left, score);
+                double quality = evaluate(place(board, candidate, row, left));
+                if (fallback == null || quality > fallback.score()) {
+                    fallback = new Placement(key(candidate), left, quality);
                 }
+                if (currentLeft < 0) continue;
+                int pathRow = reachableRow(board, rotations, turns, currentLeft, left, top, timing);
+                if (pathRow < 0) continue;
+                int landing = dropRow(board, candidate, left, pathRow);
+                if (landing < 0) continue;
+                double score = evaluate(place(board, candidate, landing, left));
+                if (best == null || score > best.score()) best = new Placement(key(candidate), left, score);
             }
         }
-        return best;
+        return best != null ? best : fallback;
+    }
+
+    /**
+     * 회전을 먼저 하고 좌우로 옮기는 순서로 키를 누를 때, 바로 내리기 직전에 블록이 있을 행.
+     * 도중에 더 내려갈 수 없어 굳어 버리거나 회전·이동이 막히면 -1이다.
+     */
+    static int reachableRow(int[][] board, List<int[][]> rotations, int turns, int fromLeft, int toLeft,
+            int startRow, Timing timing) {
+        int[][] shape = rotations.getFirst();
+        int left = fromLeft;
+        int row = startRow;
+        if (!fits(board, shape, row, left)) return -1;
+        int moves = Math.abs(toLeft - fromLeft);
+        int step = Integer.signum(toLeft - fromLeft);
+        int keys = turns + moves;
+        for (int key = 0; key < keys; key++) {
+            // 이번 키를 누르기 전까지 떨어진 줄만큼 내린다. 더 내려갈 수 없으면 그 자리에서 굳는다.
+            long fall = timing.rowsFallenBefore(key) - timing.rowsFallenBefore(key - 1);
+            for (long i = 0; i < fall; i++) {
+                if (!fits(board, shape, row + 1, left)) return -1;
+                row++;
+            }
+            if (key < turns) {
+                shape = rotations.get(key + 1);
+            } else {
+                left += step;
+            }
+            if (!fits(board, shape, row, left)) return -1;
+        }
+        // 마지막(바로 내리기) 키를 누르기 전까지 떨어지는 동안 굳지 않으면 된다.
+        long fall = timing.rowsFallenBefore(keys) - timing.rowsFallenBefore(keys - 1);
+        for (long i = 0; i < fall; i++) {
+            if (!fits(board, shape, row + 1, left)) return -1;
+            row++;
+        }
+        return row;
+    }
+
+    /** 지금 모양부터 시계방향으로 돌린 모양들. 같은 모양이 다시 나오면 멈춘다. */
+    private static List<int[][]> rotations(int[][] shape, boolean rotate) {
+        List<int[][]> rotations = new ArrayList<>();
+        int[][] current = shape;
+        for (int turn = 0; turn < (rotate ? 4 : 1); turn++) {
+            String currentKey = key(current);
+            if (rotations.stream().anyMatch(seen -> key(seen).equals(currentKey))) break;
+            rotations.add(current);
+            current = normalize(rotate(current));
+        }
+        return rotations;
     }
 
     /** 위에서부터 내려 더 내려갈 수 없는 행. 시작 행에도 놓을 수 없으면 -1. */

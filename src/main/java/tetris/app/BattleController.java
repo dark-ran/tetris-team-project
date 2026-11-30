@@ -72,7 +72,8 @@ public final class BattleController {
 
     private void start(BattleMode mode, BattleScreen screen, boolean againstComputer) {
         stop();
-        computer = againstComputer ? new ComputerPlayer() : null;
+        computer = againstComputer
+                ? new ComputerPlayer(computerDelayMillis(settingsService.current().difficulty())) : null;
 
         this.mode = Objects.requireNonNull(mode);
         this.screen = Objects.requireNonNull(screen);
@@ -277,7 +278,8 @@ public final class BattleController {
     /** 컴퓨터가 다음 키 하나를 고르고 P2 스레드에 넘긴다. 일시정지 중에는 고르지 않는다. */
     private void playComputerTurn() {
         if (!running || paused || computer == null) return;
-        GameAction action = computer.nextAction(p2.snapshot());
+        // 지금 낙하 속도를 함께 넘겨, 키를 다 누르기 전에 블록이 굳어 버리는 자리를 피하게 한다.
+        GameAction action = computer.nextAction(p2.snapshot(), p2.gravityIntervalMillis());
         if (action != null) thread2.submit(action);
     }
 

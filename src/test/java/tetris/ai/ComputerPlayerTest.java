@@ -113,4 +113,61 @@ class ComputerPlayerTest {
         // 움직였어야 할 키를 실제로 적용하지 않으면, 막힌 것으로 보고 바로 내린다.
         assertEquals(GameAction.HARD_DROP, computer.nextAction(session.snapshot()));
     }
+    @Test
+    @DisplayName("키를 다 누르기 전에 블록이 쌓인 곳에 걸려 굳는 자리는 갈 수 없는 자리로 본다")
+    void excludesPlacementsThatLockOnTheWay() {
+        int[][] board = new int[Board.ROWS][Board.COLUMNS];
+        // 왼쪽에 높은 벽(위에서 6행부터)을 세운다. 블록은 4열에서 출발해 0열로 가야 한다.
+        for (int row = 6; row < Board.ROWS; row++) board[row][2] = 1;
+        java.util.List<int[][]> flat = java.util.List.<int[][]>of(new int[][] {{0, 0}});
+        var slow = new ComputerPlayer.Timing(750, 1000);
+        var fast = new ComputerPlayer.Timing(750, 100);
+        assertEquals(3, ComputerPlayer.reachableRow(board, flat, 0, 4, 0, 0, slow), "느리면 3줄 떨어지는 동안 벽을 넘어 간다.");
+        assertEquals(-1, ComputerPlayer.reachableRow(board, flat, 0, 4, 0, 0, fast), "빠르면 벽에 걸린다.");
+        assertEquals(0, ComputerPlayer.reachableRow(board, flat, 0, 4, 0, 0,
+                new ComputerPlayer.Timing(0, ComputerPlayer.NO_GRAVITY)));
+        assertEquals(-1, ComputerPlayer.reachableRow(board, flat, 0, 2, 2, 6, slow), "출발 자리에 놓을 수 없으면 갈 수 없다.");
+
+        assertEquals(0, slow.rowsFallenBefore(0));
+        assertEquals(2, slow.rowsFallenBefore(3));
+        assertEquals(22, fast.rowsFallenBefore(3));
+    }
+
+    @Test
+    @DisplayName("낙하 간격과 키 간격 값을 검사한다")
+    void validatesTiming() {
+        PlayerSession session = new PlayerSession();
+        session.start(BattleMode.NORMAL, Difficulty.NORMAL);
+        assertThrows(IllegalArgumentException.class, () -> new ComputerPlayer(-1));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ComputerPlayer(750).nextAction(session.snapshot(), 0));
+        assertNotNull(new ComputerPlayer(750).nextAction(session.snapshot(), session.gravityIntervalMillis()));
+    }
+
+    @Test
+    @DisplayName("실제 게임처럼 0.75초마다 한 번 누르고 블록이 레벨에 맞춰 떨어져도 블록 40개 이상을 놓는다")
+    void playsAtRealSpeed() {
+        PlayerSession session = new PlayerSession();
+        session.start(BattleMode.NORMAL, Difficulty.NORMAL);
+        ComputerPlayer computer = new ComputerPlayer(750);
+        long time = 0;
+        long nextDrop = session.gravityIntervalMillis();
+        long nextKey = 750;
+        int pieces = 0;
+        while (time < 600_000 && !session.isGameOver()) {
+            time = Math.min(nextDrop, nextKey);
+            if (time == nextDrop) {
+                session.apply(GameAction.TICK);
+                nextDrop = time + session.gravityIntervalMillis();
+            }
+            if (time == nextKey && !session.isGameOver()) {
+                GameAction action = computer.nextAction(session.snapshot(), session.gravityIntervalMillis());
+                if (action != null) session.apply(action);
+                if (action == GameAction.HARD_DROP) pieces++;
+                nextKey = time + 750;
+            }
+        }
+        assertTrue(pieces >= 40, "놓은 블록: " + pieces);
+        assertTrue(session.snapshot().totalClearedRows() >= 10, "지운 줄: " + session.snapshot().totalClearedRows());
+    }
 }
