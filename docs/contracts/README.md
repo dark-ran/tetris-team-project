@@ -1,6 +1,6 @@
 # 모듈 연결 안내
 
-게임의 현재 구조는 [구조 설명](../architecture.md), 사용자 동작과 수치는 [게임 안내](../game-guide.md), 통합 상태는 [검증 결과](../verification.md)를 기준으로 확인한다. AppController·입력·게임 루프·화면 연결은 main에 반영되어 있다.
+게임의 현재 구조는 [구조 설명](../architecture.md), 사용자 동작과 수치는 [게임 안내](../game-guide.md), 최신 검증은 [최종 평가 검증](../final-evaluation.md)에서 확인한다. B·G·1의 평가용 요구사항과 테스트는 [자체 아이템 명세](../item-requirements.md)에 정리한다.
 
 | 연결할 내용 | 문서 |
 |---|---|

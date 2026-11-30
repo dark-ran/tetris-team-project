@@ -1,6 +1,6 @@
 # 요구사항과 구현·검증 연결
 
-기본 게임(Req1) 위에 난이도·아이템·줄 삭제 연출(Req2)을 연결했다. 현재 규칙의 수치와 사용 방법은 [게임 안내](game-guide.md), 클래스의 책임과 확장 방법은 [구조 설명](architecture.md), 측정 결과는 [검증 결과](verification.md)에 정리한다.
+기본 게임(Req1), 난이도·아이템(Req2), 로컬·LAN 대전(Req3)의 구현과 검증을 연결한다. 사용 방법은 [게임 안내](game-guide.md), 구조는 [구조 설명](architecture.md), 최신 기준과 실측 범위는 [최종 평가 검증](final-evaluation.md)에 정리한다. [중간 검증](verification.md)은 당시 기록이다.
 
 ## Req1 · 기본 게임
 
@@ -39,8 +39,24 @@
 | R2-09 | L의 무작위 부착, 고정 행 삭제, 일반 점수 | 네 위치 각 25%, 회전 반영, 빈칸이 있어도 해당 행 삭제. LineClearItemEngineTest | #21 |
 | R2-10 | 너비 4 무게추, 아래 제거, 첫 접촉 후 좌우 금지 | W 고정 후 완성 행 즉시 삭제·남은 칸 유지·점수 0. WeightItemEngineTest·WeightItemConnectionTest | #21 |
 | R2-11 | 자체 아이템 최소 3종 | B 폭탄·G 황금·1칸 블록을 모두 10줄 보상에 연결. 각 기능·화면·연결 테스트 | #23, #28 |
-| R2-12 | 문자 구분·색각 설정·쉬운 확장·명세 | L/W/B/G/1과 공통 PieceRules·모양 정보, [아이템 명세](game-guide.md#아이템-등장) | #21, #23, #28 |
+| R2-12 | 문자 구분·색각 설정·쉬운 확장·명세 | L/W/B/G/1과 공통 PieceRules·모양 정보, [자체 아이템 요구사항](item-requirements.md) | #21, #23, #28 |
 | R2-13 | 작업 배정·진척·브랜치·PR·이슈 추적 | [대표 이슈 #19](https://github.com/dark-ran/tetris-team-project/issues/19), PR 작성·병합 이력, [작업 현황](req2-team-plan.md) | #19 |
 | R2-14 | 중간 줄 커버리지 50% | UI·Main 포함 전체 2,229/2,384줄 = 93.50%. 3 OS CI에서 자동 검사 | #20, #26 |
 
 PR 번호는 [저장소 Pull requests](https://github.com/dark-ran/tetris-team-project/pulls?q=is%3Apr+is%3Aclosed)에서 확인한다. 요구사항의 구현 상태와 실제 OS 확인 범위는 분리하여 기록한다.
+
+## Req3 · 로컬·P2P 대전
+
+| ID | 쪽 | 요구 내용 | 구현과 검증·남은 확인 |
+|---|---:|---|---|
+| R3-01 | 2–3 | 로컬·P2P와 일반·아이템·시간제한 | BattleMode·BattleController·LanLobby. BattleControllerTest·LanLobbyTest |
+| R3-02 | 4–6 | 2줄 이상 공격, 마지막 블록 제외, 대기열·회색 줄·10줄 제한 | BattleRules·AttackQueue·GameEngine. BattleAttackEngineTest·AttackQueueTest, 양방향 공격 시나리오 검사 |
+| R3-03 | 3, 5 | 승패·시간 제한·대전 순위 미기록 | BattleRules·BattleScreen·ScoreModeCompatibilityTest |
+| R3-04 | 7 | 양쪽 보드 입력 | BattleScreen 키 바인딩, PlayerGameThread. LocalModifierBattleCompatibilityTest |
+| R3-05 | 8 | 서버·IP·클라이언트·대기·서버 모드 선택·양쪽 준비 | LanLobby·LanLink. LanLobbyTest의 TCP 루프백 검사; 두 PC 현장 확인 필요 |
+| R3-06 | 9 | 양쪽 화면과 같은 LAN에서 입력→표시 ≤200ms | 보드 스냅샷 전송 구현·루프백 검증. 실제 두 PC 입력→모니터 지연은 [실측 대기](req3-lan-latency.md) |
+| R3-07 | 9 | 종료 후 대기 및 재대전 | 결과 화면에서 각자 ‘대기실로’를 선택해 복귀하고 다시 준비. 자동 복귀 해석 여부 평가 전 확인 |
+| R3-08 | 10 | 랙·연결 끊김·최근 IP·진행 메시지·자동 접속 테스트 | 200ms 초과 RTT 3회 경고, 5초 응답 없음 연결 해제, IP 저장. LanLobbyTest |
+| R3-09 | 12 | 도전 과제 | 선택 사항. main에 포함할 필수 기능이 아님 |
+| R3-10 | 13 | 전체 줄 커버리지 ≥70%, 리뷰·리팩토링·버전관리, 자체 아이템 명세 | check에서 70% 강제, PR #38·#40 및 [작업 기록](work-items/README.md), [아이템 명세](item-requirements.md) |
+| R3-11 | 14 | Req1–3 전체 검증, 현장 네트워크 대비 | [최종 평가 검증](final-evaluation.md). 평가 기기 첫 실행과 실제 LAN 검증은 별도 |
