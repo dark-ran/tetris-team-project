@@ -177,8 +177,10 @@ public class BattleScreen extends JPanel {
      */
     public void bindKey(int keyCode, Runnable onPress, Runnable onRelease) {
         Objects.requireNonNull(onPress);
-        bind(KeyStroke.getKeyStroke(keyCode, 0, false), onPress);
-        if (onRelease != null) bind(KeyStroke.getKeyStroke(keyCode, 0, true), onRelease);
+        for (KeyStroke stroke : SwingKeyBindings.gameplayStrokes(keyCode, false)) bind(stroke, onPress);
+        if (onRelease != null) {
+            for (KeyStroke stroke : SwingKeyBindings.gameplayStrokes(keyCode, true)) bind(stroke, onRelease);
+        }
     }
 
     public void setMenuActions(Runnable resume, Runnable settings, Runnable startMenu, Runnable exit) {

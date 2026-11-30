@@ -2,7 +2,6 @@ package tetris.rule;
 
 import java.util.Objects;
 import java.util.Map;
-import java.util.Set;
 import tetris.piece.ItemType;
 import tetris.piece.Tetromino;
 
@@ -17,7 +16,7 @@ public record PieceRules(PieceMovement movement, LockEffect lockEffect,
             ItemType.LINE_CLEAR, new PieceRules(PieceMovement.STANDARD, new LineClearEffect()),
             ItemType.BOMB, new PieceRules(new BombMovement(), new BombEffect(), false, false),
             ItemType.WEIGHT, new PieceRules(new CrushingMovement(),
-                    (board, piece, row, column) -> Set.of(), false, true));
+                    LockEffect.FULL_ROWS, false, true));
 
     public PieceRules(PieceMovement movement, LockEffect lockEffect) {
         this(movement, lockEffect, true, true);
