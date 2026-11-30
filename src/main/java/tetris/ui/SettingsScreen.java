@@ -64,6 +64,9 @@ public class SettingsScreen extends JPanel {
 
     public SettingsScreen(Runnable onBack) {
         ScreenSupport.prepareScreen(this, "설정", "창 크기는 즉시 적용한 뒤 유지 여부를 확인합니다. 색각 모드·패턴·조작 키는 저장 후 적용됩니다.");
+        preset.setRenderer(new ComboBoxRenderer(preset));
+        difficulty.setRenderer(new ComboBoxRenderer(difficulty));
+        colorMode.setRenderer(new ComboBoxRenderer(colorMode));
         JPanel fields = new JPanel(new GridLayout(0, 2, 18, 12)); fields.setOpaque(false);
         fields.add(new JLabel("화면 크기")); fields.add(preset); preset.setSelectedIndex(1);
         fields.add(new JLabel("난이도 (다음 게임부터 적용)")); fields.add(difficulty);

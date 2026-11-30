@@ -89,6 +89,7 @@ public final class MultiLobbyScreen extends JPanel {
         add(ScreenSupport.actionRow(disconnect, oneOnOne, back), BorderLayout.SOUTH);
 
         styleField(remoteAddress);
+        hostAddress.setRenderer(new ComboBoxRenderer(hostAddress));
         hostAddress.setFont(AppTheme.font(Font.PLAIN, 14f));
         hostAddress.setPreferredSize(new Dimension(210, 40));
         showConnection(false);
