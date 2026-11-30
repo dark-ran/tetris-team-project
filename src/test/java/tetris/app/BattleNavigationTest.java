@@ -90,6 +90,32 @@ class BattleNavigationTest {
     }
 
     @Test
+    @DisplayName("'컴퓨터와 대전'을 켜고 모드를 고르면 컴퓨터 대전 시작 동작이 불린다")
+    void computerBattleFlow() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            AppController app = newApp();
+            AtomicReference<BattleMode> local = new AtomicReference<>();
+            AtomicReference<BattleMode> computer = new AtomicReference<>();
+            app.setLocalBattleStarter((mode, battle) -> local.set(mode));
+            app.setComputerBattleStarter((mode, battle) -> computer.set(mode));
+            app.start();
+
+            button(app, "대전 모드").doClick(0);
+            javax.swing.JCheckBox option = visibleTree(app.view()).filter(javax.swing.JCheckBox.class::isInstance)
+                    .map(javax.swing.JCheckBox.class::cast)
+                    .filter(box -> box.getText().startsWith("컴퓨터와 대전")).findFirst().orElseThrow();
+            option.doClick(0);
+            button(app, "시간제한 대전").doClick(0);
+            assertEquals(AppState.BATTLE, app.state());
+            assertEquals(BattleMode.TIME_LIMIT, computer.get());
+            assertEquals(null, local.get());
+            assertTrue(hasLabel(app, "컴퓨터"));
+            assertThrows(NullPointerException.class, () -> app.startComputerBattle(null));
+            assertThrows(NullPointerException.class, () -> app.setComputerBattleStarter(null));
+        });
+    }
+
+    @Test
     @DisplayName("다시 대전 화면에 들어오면 이전 결과·키·상태 문구를 지운다")
     void battleScreenIsResetOnEntry() throws Exception {
         SwingUtilities.invokeAndWait(() -> {

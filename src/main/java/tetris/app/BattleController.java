@@ -3,11 +3,13 @@ package tetris.app;
 import java.awt.event.KeyEvent;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
+import tetris.ai.ComputerPlayer;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import tetris.game.BattleMode;
 import tetris.game.BattleOutcome;
 import tetris.game.BattleRules;
+import tetris.game.Difficulty;
 import tetris.game.GameAction;
 import tetris.game.PlayerSession;
 import tetris.game.PlayerSnapshot;
@@ -20,6 +22,11 @@ import tetris.ui.SwingKeyBindings;
 
 /** 한 PC에서 두 플레이어의 대전 진행을 관리한다. */
 public final class BattleController {
+    static final int COMPUTER_EASY_MILLIS = 1_000;
+    static final int COMPUTER_NORMAL_MILLIS = 750;
+    static final int COMPUTER_HARD_MILLIS = 500;
+    static final String COMPUTER_GUIDE = "컴퓨터가 조작합니다";
+
     private final AppController app;
     private final SettingsService settingsService;
     private final KeyMapper keyMapper = new KeyMapper();
@@ -33,6 +40,8 @@ public final class BattleController {
     private BattleMode mode;
 
     private final Timer timer;
+    private final Timer computerTimer;
+    private ComputerPlayer computer;
     private boolean running;
     private boolean paused;
     private boolean escapePressed;
@@ -45,13 +54,25 @@ public final class BattleController {
         this.settingsService = Objects.requireNonNull(settingsService);
 
         timer = new Timer(50, event -> refresh());
+        computerTimer = new Timer(COMPUTER_NORMAL_MILLIS, event -> playComputerTurn());
         app.setLocalBattleStarter(this::start);
+        app.setComputerBattleStarter(this::startAgainstComputer);
         settingsService.addChangeListener(this::onSettingsChanged);
     }
 
     /** 새로운 로컬 대전을 시작한다. */
     public void start(BattleMode mode, BattleScreen screen) {
+        start(mode, screen, false);
+    }
+
+    /** P2를 컴퓨터가 조작하는 대전을 시작한다. */
+    public void startAgainstComputer(BattleMode mode, BattleScreen screen) {
+        start(mode, screen, true);
+    }
+
+    private void start(BattleMode mode, BattleScreen screen, boolean againstComputer) {
         stop();
+        computer = againstComputer ? new ComputerPlayer() : null;
 
         this.mode = Objects.requireNonNull(mode);
         this.screen = Objects.requireNonNull(screen);
@@ -98,6 +119,11 @@ public final class BattleController {
         thread1.start();
         thread2.start();
         timer.start();
+        if (computer != null) {
+            computerTimer.setInitialDelay(computerDelayMillis(settings.difficulty()));
+            computerTimer.setDelay(computerDelayMillis(settings.difficulty()));
+            computerTimer.start();
+        }
 
         screen.showScreen();
     }
@@ -124,7 +150,7 @@ public final class BattleController {
 
         screen.setControlsGuide(
                 controlsGuide(settings.p1KeyBindings()),
-                controlsGuide(settings.p2KeyBindings()));
+                computer != null ? COMPUTER_GUIDE : controlsGuide(settings.p2KeyBindings()));
     }
 
     /** P1/P2 조작 키를 연결한다. */
@@ -133,8 +159,11 @@ public final class BattleController {
             bindKey(code);
         }
 
-        for (int code : settings.p2KeyBindings().values()) {
-            bindKey(code);
+        // 컴퓨터 대전에서는 P2 키를 연결하지 않는다. P2는 컴퓨터만 조작한다.
+        if (computer == null) {
+            for (int code : settings.p2KeyBindings().values()) {
+                bindKey(code);
+            }
         }
 
         // Esc로 두 플레이어를 동시에 일시정지하고 메뉴를 연다.
@@ -245,6 +274,26 @@ public final class BattleController {
         thread2.resume();
     }
 
+    /** 컴퓨터가 다음 키 하나를 고르고 P2 스레드에 넘긴다. 일시정지 중에는 고르지 않는다. */
+    private void playComputerTurn() {
+        if (!running || paused || computer == null) return;
+        GameAction action = computer.nextAction(p2.snapshot());
+        if (action != null) thread2.submit(action);
+    }
+
+    /** 컴퓨터가 키를 누르는 간격. 사람처럼 0.5~1초 사이이며 난이도가 높을수록 빠르다. */
+    static int computerDelayMillis(Difficulty difficulty) {
+        return switch (difficulty) {
+            case EASY -> COMPUTER_EASY_MILLIS;
+            case NORMAL -> COMPUTER_NORMAL_MILLIS;
+            case HARD -> COMPUTER_HARD_MILLIS;
+        };
+    }
+
+    boolean isAgainstComputer() {
+        return computer != null;
+    }
+
     public boolean isRunning() {
         return running;
     }
@@ -256,13 +305,16 @@ public final class BattleController {
     /** 대전 종료 및 결과 표시 */
     private void finish(BattleOutcome outcome) {
         BattleMode finishedMode = mode;
+        boolean againstComputer = computer != null;
 
         stop();
 
         screen.setStatusMessage(null, false);
 
         screen.showResult(outcome,
-                "다시 하기", () -> app.startLocalBattle(finishedMode),
+                "다시 하기", againstComputer
+                        ? () -> app.startComputerBattle(finishedMode)
+                        : () -> app.startLocalBattle(finishedMode),
                 "시작 메뉴", app::showStartMenu);
     }
 
@@ -273,6 +325,7 @@ public final class BattleController {
         escapePressed = false;
 
         timer.stop();
+        computerTimer.stop();
 
         if (thread1 != null) thread1.stop();
         if (thread2 != null) thread2.stop();

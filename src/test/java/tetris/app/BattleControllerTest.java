@@ -296,4 +296,96 @@ class BattleControllerTest {
                 System.currentTimeMillis(), 0, code, KeyEvent.CHAR_UNDEFINED);
         for (var listener : key.getKeyListeners()) listener.keyPressed(event);
     }
+
+    @Test
+    @DisplayName("컴퓨터 대전: P2 키는 연결하지 않고, 컴퓨터가 스스로 P2 블록을 움직이며, 일시정지 중에는 멈춘다")
+    void computerPlaysSecondPlayer() throws Exception {
+        setUp();
+        int[] before = new int[1];
+        SwingUtilities.invokeAndWait(() -> {
+            app.startComputerBattle(BattleMode.NORMAL);
+            assertTrue(controller.isAgainstComputer());
+            assertNull(keyAction(KeyEvent.VK_LEFT), "P2 키는 연결하지 않는다.");
+            assertNotNull(keyAction(KeyEvent.VK_A));
+            assertTrue(hasLabel(BattleController.COMPUTER_GUIDE));
+            before[0] = secondPlayerProgress();
+        });
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        boolean[] moved = {false};
+        while (!moved[0] && System.nanoTime() < deadline) {
+            Thread.sleep(100);
+            SwingUtilities.invokeAndWait(() -> moved[0] = secondPlayerProgress() > before[0]);
+        }
+        assertTrue(moved[0], "컴퓨터가 P2 블록을 내려놓아야 한다.");
+
+        int[] paused = new int[1];
+        SwingUtilities.invokeAndWait(() -> {
+            press(app.battleScreen(), KeyEvent.VK_ESCAPE);
+            paused[0] = secondPlayerProgress();
+        });
+        Thread.sleep(BattleController.COMPUTER_EASY_MILLIS * 2L);
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(paused[0], secondPlayerProgress(), "일시정지 중에는 컴퓨터도 멈춘다.");
+            controller.stop();
+            assertFalse(controller.isRunning());
+        });
+    }
+
+    @Test
+    @DisplayName("컴퓨터 대전에서 다시 하기를 누르면 다시 컴퓨터와 대전한다")
+    void computerRematchKeepsComputer() throws Exception {
+        setUp();
+        SwingUtilities.invokeAndWait(() -> {
+            app.startComputerBattle(BattleMode.ITEM);
+            for (int count = 0; count < 50; count++) {
+                key(KeyEvent.VK_F, false);
+                key(KeyEvent.VK_F, true);
+            }
+        });
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        boolean[] shown = {false};
+        while (System.nanoTime() < deadline) {
+            SwingUtilities.invokeAndWait(() -> shown[0] = app.battleScreen().isResultVisible());
+            if (shown[0]) break;
+            Thread.sleep(10);
+        }
+        SwingUtilities.invokeAndWait(() -> {
+            assertTrue(app.battleScreen().isResultVisible());
+            button("다시 하기").doClick(0);
+            assertTrue(controller.isRunning());
+            assertTrue(controller.isAgainstComputer());
+            assertTrue(hasLabel("컴퓨터"));
+
+            app.startLocalBattle(BattleMode.NORMAL);
+            assertFalse(controller.isAgainstComputer(), "일반 대전으로 시작하면 사람끼리 대전한다.");
+            assertNotNull(keyAction(KeyEvent.VK_LEFT));
+        });
+        controller.stop();
+    }
+
+    @Test
+    @DisplayName("컴퓨터는 0.5~1초 간격으로 누르고 난이도가 높을수록 빠르다")
+    void computerDelayFollowsDifficulty() {
+        assertEquals(1_000, BattleController.computerDelayMillis(tetris.game.Difficulty.EASY));
+        assertEquals(750, BattleController.computerDelayMillis(tetris.game.Difficulty.NORMAL));
+        assertEquals(500, BattleController.computerDelayMillis(tetris.game.Difficulty.HARD));
+    }
+
+    /** P2의 진행 정도: 점수와 보드에 고정된 칸 수의 합. 컴퓨터가 블록을 내려놓으면 늘어난다. */
+    private int secondPlayerProgress() {
+        try {
+            var field = BattleController.class.getDeclaredField("p2");
+            field.setAccessible(true);
+            var session = (tetris.game.PlayerSession) field.get(controller);
+            return (int) session.score() + countLocked(session.snapshot().boardCells());
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static int countLocked(int[][] cells) {
+        int count = 0;
+        for (int[] row : cells) for (int cell : row) if (cell != 0) count++;
+        return count;
+    }
 }

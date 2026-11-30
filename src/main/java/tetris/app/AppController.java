@@ -65,6 +65,7 @@ public class AppController {
     private final JPanel p2pLobbySlot = new JPanel(new java.awt.BorderLayout());
     private final PlaceholderScreen p2pPlaceholder;
     private BiConsumer<BattleMode, BattleScreen> localBattleStarter = (mode, screen) -> { };
+    private BiConsumer<BattleMode, BattleScreen> computerBattleStarter = (mode, screen) -> { };
     private Runnable p2pLobbyOnShow;
     private final GameEngine engine;
     private final GameLoop loop;
@@ -141,7 +142,7 @@ public class AppController {
                         this::showSettings, this::showScoreboard, this::exit));
 
         battleSelectScreen = register(AppState.BATTLE_SELECT,
-                new BattleSelectScreen(this::startLocalBattle, this::showStartMenu));
+                new BattleSelectScreen(this::startLocalBattle, this::startComputerBattle, this::showStartMenu));
         battleScreen = register(AppState.BATTLE, new BattleScreen());
         p2pPlaceholder = new PlaceholderScreen("P2P 대전",
                 "네트워크로 연결한 PC 2대에서 대결합니다.", this::showStartMenu);
@@ -264,6 +265,18 @@ public class AppController {
             if (p2pLobbyOnShow != null) p2pLobbyOnShow.run();
             else p2pPlaceholder.showScreen();
         });
+    }
+
+    /** 컴퓨터 대전: P2를 컴퓨터가 조작하는 대전 화면으로 이동하고 등록된 시작 동작을 부른다. */
+    public void startComputerBattle(BattleMode mode) {
+        Objects.requireNonNull(mode);
+        showBattleScreen(mode, "P1", "컴퓨터");
+        computerBattleStarter.accept(mode, battleScreen);
+    }
+
+    /** 컴퓨터 대전을 실제로 진행하는 동작을 등록한다. */
+    public void setComputerBattleStarter(BiConsumer<BattleMode, BattleScreen> starter) {
+        computerBattleStarter = Objects.requireNonNull(starter);
     }
 
     /** 한 PC 2인 대전을 실제로 진행하는 동작을 등록한다. 모드 선택 직후 호출된다. */
