@@ -101,6 +101,16 @@ public final class LanLobby extends JPanel implements AutoCloseable {
         app.showStartMenu();
     }
 
+    /** P2P 첫 화면의 "여러 명 대전" 버튼 동작을 정한다. */
+    public void setOnMulti(Runnable onMulti) {
+        screen.setOnMulti(onMulti);
+    }
+
+    /** 연결을 열지 않은 첫 화면 상태인지. */
+    public boolean isIdle() {
+        return phase == Phase.IDLE;
+    }
+
     public void showLobby() {
         syncControls();
         if (phase == Phase.IDLE) screen.focusConnection();
@@ -108,6 +118,11 @@ public final class LanLobby extends JPanel implements AutoCloseable {
     }
 
     private void refreshAddresses() {
+        screen.setHostAddresses(localAddresses());
+    }
+
+    /** 이 PC의 IPv4 주소 목록. 같은 PC에서 두 개를 띄워 개발할 수 있도록 127.0.0.1을 마지막에 넣는다. */
+    static List<String> localAddresses() {
         List<String> candidates = new ArrayList<>();
         try {
             for (NetworkInterface network : NetworkInterface.networkInterfaces().toList()) {
@@ -120,10 +135,10 @@ public final class LanLobby extends JPanel implements AutoCloseable {
             // Loopback remains useful to run two instances for development.
         }
         candidates.add("127.0.0.1");
-        screen.setHostAddresses(candidates.stream().distinct().toList());
+        return candidates.stream().distinct().toList();
     }
 
-    private static InetAddress ipv4(String raw) throws IOException {
+    static InetAddress ipv4(String raw) throws IOException {
         String[] parts = raw.trim().split("\\.", -1);
         byte[] bytes = new byte[4];
         if (parts.length != bytes.length) throw new IOException("IPv4 주소를 입력하세요.");

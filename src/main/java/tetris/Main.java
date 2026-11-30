@@ -8,7 +8,7 @@ import javax.swing.SwingUtilities;
 import tetris.app.AppController;
 import tetris.app.BattleController;
 import tetris.game.GameEngine;
-import tetris.lan.LanLobby;
+import tetris.lan.LanHub;
 import tetris.scoreboard.ScoreBoardService;
 import tetris.settings.SettingsService;
 import tetris.ui.AppTheme;
@@ -23,8 +23,8 @@ public class Main {
             AppController app = new AppController(window::dispose,
                     new GameEngine(), null, null, null,
                     new ScoreBoardService(), settingsService, null);
-            LanLobby lobby = new LanLobby(app);
-            app.setP2PLobby(lobby, lobby::showLobby);
+            LanHub lobby = new LanHub(app);
+            app.setP2PLobby(lobby, lobby::show);
             BattleController battleController = new BattleController(app, settingsService);
             window.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
             window.addWindowListener(new WindowAdapter() {

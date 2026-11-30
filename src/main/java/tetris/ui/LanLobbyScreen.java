@@ -42,6 +42,8 @@ public final class LanLobbyScreen extends JPanel {
     private final JButton join;
     private final JButton ready;
     private final JButton disconnect;
+    private final JButton multi;
+    private Runnable onMulti;
     private final JTextArea chatLog = new JTextArea();
     private final JTextField chatInput = new JTextField();
     private final JButton chatSend;
@@ -60,6 +62,8 @@ public final class LanLobbyScreen extends JPanel {
         disconnect = ScreenSupport.button("연결 닫기", onDisconnect);
         chatSend = ScreenSupport.button("보내기", this::sendChat);
         JButton back = ScreenSupport.button("시작 메뉴 (Esc)", onBack);
+        multi = ScreenSupport.button("여러 명 대전", () -> { if (onMulti != null) onMulti.run(); });
+        multi.setVisible(false);
         SwingKeyBindings.backOnEscape(this, onBack);
         remoteAddress.addActionListener(event -> { if (join.isEnabled()) onJoin.run(); });
         modes.setOnSelect(onMode);
@@ -88,7 +92,7 @@ public final class LanLobbyScreen extends JPanel {
         JPanel centered = ScreenSupport.transparentPanel(new GridBagLayout());
         centered.add(stack);
         add(centered, BorderLayout.CENTER);
-        add(ScreenSupport.actionRow(disconnect, back), BorderLayout.SOUTH);
+        add(ScreenSupport.actionRow(disconnect, multi, back), BorderLayout.SOUTH);
 
         styleAddressFields();
         styleChat();
@@ -134,6 +138,16 @@ public final class LanLobbyScreen extends JPanel {
         if (message.length() > MAX_CHAT_LENGTH) message = message.substring(0, MAX_CHAT_LENGTH);
         chatInput.setText("");
         onChat.accept(message);
+    }
+
+    /** 첫 화면에 "여러 명 대전" 버튼을 보이고, 누르면 onMulti를 부른다. */
+    public void setOnMulti(Runnable onMulti) {
+        this.onMulti = java.util.Objects.requireNonNull(onMulti);
+        multi.setVisible(host.isEnabled() && layoutShowsConnection());
+    }
+
+    private boolean layoutShowsConnection() {
+        return !disconnect.isVisible();
     }
 
     /** 채팅을 보낼 때 호출된다. 받은 글은 이미 앞뒤 공백을 지우고 길이를 줄인 상태이다. */
@@ -261,6 +275,7 @@ public final class LanLobbyScreen extends JPanel {
         remoteAddress.setEnabled(!connecting);
         disconnect.setVisible(connecting);
         disconnect.setText("접속 취소");
+        multi.setVisible(!connecting && onMulti != null);
         showCard(CONNECTION, 700, 296);
     }
 
@@ -271,6 +286,7 @@ public final class LanLobbyScreen extends JPanel {
         ready.setText(localReady ? "상대 대기 중" : "게임 시작");
         disconnect.setText("연결 닫기");
         disconnect.setVisible(true);
+        multi.setVisible(false);
         showCard(ROOM, 820, 352);
     }
 
