@@ -1,6 +1,6 @@
 # 화면 이미지
 
-`start-menu.png`, `item-mode.png`, `battle-mode.png`, `p2p-lobby.png`, `pause-menu.png`, `settings.png`, `game-over.png`, `scoreboard.png`는 2026-11-30에 게임 코드 `8802c98`을 기준으로 다시 만들었다. 실제 Swing 화면과 게임 엔진의 예시 상태를 메모리 이미지에 그린 것이다. 창 장식과 운영체제별 UI 모양은 실제 실행 화면과 다를 수 있다.
+`start-menu.png`, `item-mode.png`, `battle-mode.png`, `p2p-lobby.png`, `pause-menu.png`, `settings.png`, `game-over.png`, `scoreboard.png`는 2026-11-30에 게임 코드 `8802c98`과 선택 목록 표시 수정 `9024587`을 기준으로 다시 만들었다. 실제 Swing 화면과 게임 엔진의 예시 상태를 메모리 이미지에 그린 것이다. 창 장식과 운영체제별 UI 모양은 실제 실행 화면과 다를 수 있다.
 
 P2P 화면의 `192.0.2.10`은 설명용 주소다. 점수판의 PLAYER와 DEMO는 예시 기록이다. 어느 쪽도 사용자 데이터가 아니다.
 
