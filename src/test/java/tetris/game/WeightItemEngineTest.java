@@ -151,4 +151,58 @@ class WeightItemEngineTest {
                     ? GameAction.RIGHT : GameAction.LEFT).changed());
         }
     }
+
+    @ParameterizedTest
+    @EnumSource(value = GameAction.class, names = {"TICK", "DOWN", "HARD_DROP"})
+    void weightClearsTheRowItCompletesImmediatelyAndKeepsTheRemainingBody(GameAction action) {
+        Tetromino single = Tetromino.singleCell();
+        GameEngine engine = sequence(single, single, single, single, single, single,
+                Tetromino.weight());
+        engine.newGame(GameMode.ITEM);
+        for (int column : new int[] {0, 1, 2, 7, 8, 9}) {
+            moveToColumn(engine, column);
+            engine.apply(GameAction.HARD_DROP);
+        }
+        Tetromino weight = engine.state().currentPiece();
+        GameActionResult result;
+        do {
+            result = engine.apply(action);
+        } while (engine.state().currentPiece() == weight);
+        assertEquals(1, result.clearedRows());
+        assertTrue(result.attackLines().isEmpty());
+        assertEquals(1, engine.state().totalClearedRows());
+        assertTrue(engine.state().board().fullRows().isEmpty());
+        int[][] expected = new int[20][10];
+        expected[19][4] = expected[19][5] = PieceType.I.cellValue();
+        assertArrayEquals(expected, engine.state().board().snapshot());
+        assertEquals(ItemType.WEIGHT, engine.state().board().itemAt(19, 4));
+        assertEquals(ItemType.WEIGHT, engine.state().board().itemAt(19, 5));
+        assertEquals(java.util.List.of(19), engine.lineClear().rows());
+        assertEquals(ItemType.WEIGHT, engine.lineClear().itemAt(19, 3));
+        assertEquals(ItemType.WEIGHT, engine.lineClear().itemAt(18, 4));
+    }
+
+    @Test void tenthCompletedRowFromAWeightAwardsTheNextItemWithoutScoreOrAttack() throws Exception {
+        GameEngine engine = WeightCompletionSupport.engine(9, true);
+        PlayerSession player = new PlayerSession(engine);
+        player.start(BattleMode.ITEM, Difficulty.HARD);
+        WeightCompletionSupport.prepare(engine, 9, true);
+        assertEquals(9, player.snapshot().totalClearedRows());
+        assertEquals(ItemType.WEIGHT, player.snapshot().currentPiece().itemType());
+        long score = player.score();
+        GameActionResult result = player.apply(GameAction.HARD_DROP);
+        assertEquals(1, result.clearedRows());
+        assertEquals(10, player.snapshot().totalClearedRows());
+        assertEquals(score, player.score());
+        assertTrue(result.attackLines().isEmpty());
+        assertNotEquals(ItemType.NONE, player.snapshot().nextPiece().itemType());
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        LanSnapshotCodec.write(new DataOutputStream(bytes), player.snapshot());
+        PlayerSnapshot remote = LanSnapshotCodec.read(
+                new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())), BattleMode.ITEM);
+        assertEquals(10, remote.totalClearedRows());
+        assertEquals(java.util.List.of(19), remote.lineClear().rows());
+        assertEquals(ItemType.WEIGHT, remote.itemAt(19, 4));
+        assertEquals(ItemType.WEIGHT, remote.lineClear().itemAt(19, 3));
+    }
 }
