@@ -50,7 +50,7 @@ PR 번호는 [저장소 Pull requests](https://github.com/dark-ran/tetris-team-p
 | ID | 쪽 | 요구 내용 | 구현과 검증·남은 확인 |
 |---|---:|---|---|
 | R3-01 | 2–3 | 로컬·P2P와 일반·아이템·시간제한 | BattleMode·BattleController·LanLobby. BattleControllerTest·LanLobbyTest |
-| R3-02 | 4–6 | 2줄 이상 공격, 마지막 블록 제외, 대기열·회색 줄·10줄 제한 | BattleRules·AttackQueue·GameEngine. BattleAttackEngineTest·AttackQueueTest, 양방향 공격 시나리오 검사 |
+| R3-02 | 4–6 | 2줄 이상 공격, 마지막 블록이 차지한 칸 제외, 대기열·회색 줄·10줄 제한 | BattleRules·AttackQueue·GameEngine. BattleAttackEngineTest·AttackQueueTest, 양방향 공격 시나리오 검사 |
 | R3-03 | 3, 5 | 승패·시간 제한·대전 순위 미기록 | BattleRules·BattleScreen·ScoreModeCompatibilityTest |
 | R3-04 | 7 | 양쪽 보드 입력 | BattleScreen 키 바인딩, PlayerGameThread. LocalModifierBattleCompatibilityTest |
 | R3-05 | 8 | 서버·IP·클라이언트·대기·서버 모드 선택·양쪽 준비 | LanLobby·LanLink. LanLobbyTest의 TCP 루프백 검사; 두 PC 현장 확인 필요 |
